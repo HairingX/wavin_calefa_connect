@@ -6,6 +6,20 @@ sure each value is. Wavin publishes no register map for the Calefa II. Its Senti
 block and the DHW 201 block for the older Calefa controller; the Calefa II answers the same
 addresses for most of them, and uses its own layout everywhere else.
 
+## All registers
+
+`docs/calefa-registers.csv` lists every address the full scan of firmware 2.12 found (1200), with
+the value read on 2026-12-19, its meaning, type and level where known. The serial number is left
+out.
+
+## Wavin's documents
+
+- Installation guide Calefa II V (Danish): https://mediahub.wavin.com/m/618f2462521fdbbb/original/Installationsvejledning-Calefa-II-V.pdf
+- Brochure Calefa II: https://mediahub.wavin.com/asset/4a78970e-0abd-41fa-a15b-3ca047df61d1/Calefa-II-brochure-2026.pdf
+- Sentio connected to Calefa, DHW-201 only (Danish): https://mediahub.wavin.com/asset/175c2dac-e482-4a04-86f8-cd284f369f20/Sentio-sammenkoblet-med-Calefa.pdf
+- Sentio Modbus manual: https://mediahub.wavin.com/asset/efc42c92-8116-425c-a4ba-d9d27c0b6c38/Sentio-Modbus-Manual-EN.pdf
+- Calefa II support page with firmware and release notes: https://wavin.com/dk/da/s/C05_F027_S304/calefa-ii/s
+
 ## Levels
 
 | Level | Meaning |
@@ -73,6 +87,7 @@ ranges near the known blocks were scanned.
 | HR 26 / 27 | Standby / Vacation | 0 / 0 | Measured |
 | HR 28-29 | Clock, uint32 epoch in local time, not UTC | | Reported |
 | HR 32 | Time zone offset, s | 3600 | Reported; consistent |
+| HR 38 | Heating stops above this outdoor temperature | 19.00 °C | Reported |
 
 ## Hot water (DHW block, 65xx)
 
@@ -93,7 +108,8 @@ These follow the Sentio manual's DHW 201 block unless noted.
 | IR 6512 | Manual: boost pump state | 3 | Measured (3 is not in the manual's list) |
 | IR 6513 | Regulator phase (4 idle, 2 then 3 while tapping) | 0 | Reported |
 | IR 6514 | Constant | 1050 (another unit: 830) | Test |
-| DI 6503-6513 | Manual: low energy, temp high, motor, DHI/DHO/DHW/DCW sensor failures, pressure high/low/critical, flow sensor failure | all off | Measured |
+| DI 6503-6512 | Manual: low energy, temp high, motor failure, DHI/DHO/DHW/DCW sensor failures, pressure high/low/critical low | all off | Measured |
+| DI 6513-6517 | No secondary pressure, pressure sensor failure, flow sensor failure, DHI frost protection, DHW motor stuck (the manual has flow sensor failure at 6513) | all off | Reported |
 | HR 6501-6516 | Name | | Reported |
 | HR 6517 | Mode: 0 schedule, 1 adaptive schedule, 2 eco, 3 comfort | 2 | Measured |
 | HR 6518 | Display access level (16 user, 32 installer) | 32 | Measured |
@@ -140,7 +156,13 @@ This is not the layout of the Sentio manual's ITC or HCC blocks.
 | HR 7716 | Return limiter maximum temperature | 39.00 °C | Reported |
 | HR 7717 | Return limiter gain at the maximum, signed x 0.1 | -20 (-2.0) | Reported |
 | HR 7718 | Return limiter priority over supply temperature, 0 off / 1 on | 0 | Reported |
-| DI 7701-7706 | Heating alarms; bit 7703 on right after the update | | Test |
+| DI 7701 | Heating supply sensor failure (HS) | off | Reported |
+| DI 7702 | Heating return sensor failure (HR) | off | Reported |
+| DI 7703 | Outdoor sensor failure | on right after the update, while the outdoor temperature was missing; off once it was back | Measured |
+| DI 7704 | Heating motor failure | off | Reported |
+| DI 7705 | High-temperature cut-off (HTCO), the display's code 29 | off | Reported |
+| DI 7706 | Heating supply frost protection | off | Reported |
+| HR 7702 | Heat curve type | 2 | Reported |
 
 The heating hysteresis and offset in the display change no register.
 
@@ -160,8 +182,8 @@ The heating hysteresis and offset in the display change no register.
 
 ## Faults the unit shows
 
-The display's codes (installer guide for the Calefa II V). Which bits carry them over Modbus is
-not known yet; code 29 was the fault that started this library.
+The display's codes (installer guide for the Calefa II V). Code 29 is reported on DI 7705 and code
+28 on DI 7703 (measured); the bits of the other codes are not known yet.
 
 | Code | Name | Meaning |
 |---|---|---|
@@ -187,8 +209,9 @@ guide when mapping.
 
 ## Not yet known
 
-- Which discrete inputs carry which display fault code, above all code 29 (HTCO). Making a fault
-  happen is not an option; a scan while a fault shows, or Wavin, can tell.
+- Which discrete inputs carry the display's other fault codes. Making a fault happen is not an
+  option; a scan while a fault shows, or Wavin, can tell. Code 29 on DI 7705 is reported, not yet
+  seen by us.
 - Holding 10001-10190 and input 10017-10728: mostly zero, possibly statistics or energy counters.
 - Whether the TCP port is fixed per unit.
 - Writes over TCP: none tested by us.
