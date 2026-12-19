@@ -37,16 +37,18 @@ addresses for most of them, and uses its own layout everywhere else.
 
 ## Valid ranges
 
-Found by reading each address alone. Ranges not listed were not scanned (see "Not yet known").
+Firmware 2.12: a full scan of every address of all four tables over TCP (2026-12-19), by blocks
+split wherever the unit answered exception 2. It found no address outside these ranges, and no
+other error. The coil table (FC01) answers exception 1, illegal function, on every address.
 
-| Table | Firmware 2.6 | Firmware 2.12 |
+| Table | Firmware 2.12 (full scan) | Firmware 2.6 (partial scan) |
 |---|---|---|
-| Input (FC04) | 1-2, 10-24, 6502-6515, 7301-7309, 7501-7511, 7701-7707, 10001-10011, 10017-10019 | 1-2, 10-27, 6502-6515, 7301-7310, 7501-7511, 7701-7724, 12801-12807 (10001-10011 read; the rest of 10000+ not scanned) |
-| Holding (FC03) | 3-33, 35-42, 50, 6501-6519, 6521-6536, 7301-7304, 7501-7525, 7701-7725, 10001-10019 | 3-43, 50, 6501-6519, 6521-6538, 7301-7306, 7501-7525, 7701-7724 |
-| Discrete (FC02) | 1-5, 7701-7706 read as blocks | 1-5, 6503-6517, 7301-7302, 7304-7310, 7501-7512, 7701-7706 read as blocks |
+| Discrete (FC02) | 1-5, 6503-6517, 7301-7302, 7304-7310, 7501-7512, 7701-7706 (47) | 1-5, 7701-7706 read as blocks |
+| Holding (FC03) | 3-43, 50, 6501-6519, 6521-6538, 7301-7306, 7501-7525, 7701-7724, 10001-10041, 10046, 10050-10061, 10063-10190 (316) | 3-33, 35-42, 50, 6501-6519, 6521-6536, 7301-7304, 7501-7525, 7701-7725, 10001-10019 |
+| Input (FC04) | 1-2, 10-27, 6502-6515, 7301-7310, 7501-7511, 7701-7724, 10001-10011, 10017-10728, 12801-12807, 12901-12904, 12911-12914, 12921-12924, 12931-12934, 12941-12944, 12951-12954, 12961-12964 (837) | 1-2, 10-24, 6502-6515, 7301-7309, 7501-7511, 7701-7707, 10001-10011, 10017-10019 |
 
-Reported for 2.12 besides: input 10017-10728, 12901-12904 ... 12961-12964 (step 10); holding
-10001-10041, 10046, 10050-10061, 10063-10190.
+The firmware 2.12 ranges are the same as those reported for another unit on 2.12. On 2.6 only the
+ranges near the known blocks were scanned.
 
 ## Identity and system (Location block)
 
@@ -185,8 +187,6 @@ guide when mapping.
 
 ## Not yet known
 
-- A full scan of every table (0-65535) on firmware 2.12 over TCP, so that no register is
-  missed. Over TCP a scan is fast; over RS-485 it took about 7 minutes per table.
 - Which discrete inputs carry which display fault code, above all code 29 (HTCO). Making a fault
   happen is not an option; a scan while a fault shows, or Wavin, can tell.
 - Holding 10001-10190 and input 10017-10728: mostly zero, possibly statistics or energy counters.
