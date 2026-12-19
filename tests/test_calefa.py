@@ -1,0 +1,318 @@
+"""The Calefa model and client against a simulated Calefa II: what is read, on which firmware,
+and what may be written."""
+import asyncio
+import logging
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+from modbus_event_connect import Refresh
+from modbus_event_connect.testing import assert_models_valid, resolve
+
+from wavin_calefa_connect import (
+    ALARM,
+    CALEFA,
+    FIRMWARE_RANGES,
+    UNITS,
+    BoostPumpMode,
+    Certainty,
+    CirculationState,
+    Client,
+    DhwMode,
+    InvalidValueError,
+    Key,
+    Labels,
+    Level,
+    ModbusMode,
+    PointKey,
+    PollRate,
+    Quality,
+    ReadOnlyError,
+    Status,
+    create_client,
+    create_client_on,
+    firmware_version,
+    known_addresses,
+    serial_number,
+)
+from wavin_calefa_connect._model import POINTS, ROOM_TARGET, within
+from wavin_calefa_connect.testing import (
+    SERIAL_NUMBER,
+    SERIAL_NUMBER_PREFIX,
+    DiscreteInput,
+    FunctionCode,
+    HoldingRegister,
+    InputRegister,
+    SimulatedModbusDevice,
+    SimulatedModbusGateway,
+    simulated_unit,
+)
+
+REFERENCE = Path(__file__).parents[1] / "docs" / "calefa-modbus-reference.md"
+TABLES = {"IR": InputRegister, "HR": HoldingRegister, "DI": DiscreteInput}
+LEVELS = {"Verified": Certainty.VERIFIED, "Measured": Certainty.VERIFIED, "Reported": Certainty.REPORTED,
+          "Test": Certainty.INFERRED}
+
+
+def _connected(unit: SimulatedModbusDevice | None = None, *, level: Level = Level.DOCUMENTED,
+               read_only: bool = False) -> tuple[Client, SimulatedModbusDevice]:
+    unit = unit or simulated_unit()
+    client = create_client_on(SimulatedModbusGateway({1: unit}), level=level, read_only=read_only)
+    asyncio.run(client.connect())
+    return client, unit
+
+
+def _value[T](client: Client, key: Key[T]) -> T | None:
+    current = client.value(key)
+    assert current is not None, key
+    return current.value
+
+
+def _addresses(unit: SimulatedModbusDevice, function: FunctionCode) -> dict[int, int]:
+    return {FunctionCode.READ_DISCRETE_INPUTS: unit.discrete_inputs,
+            FunctionCode.READ_HOLDING_REGISTERS: unit.holding_registers,
+            FunctionCode.READ_INPUT_REGISTERS: unit.input_registers}[function]
+
+
+def _every_read_is_of_addresses_the_unit_has(unit: SimulatedModbusDevice) -> None:
+    for request in unit.requests:
+        assert request.function is not FunctionCode.READ_COILS
+        if request.function in (FunctionCode.READ_DISCRETE_INPUTS, FunctionCode.READ_HOLDING_REGISTERS,
+                                FunctionCode.READ_INPUT_REGISTERS):
+            has = _addresses(unit, request.function)
+            assert all(a in has for a in range(request.address, request.address + request.count)), request
+
+
+# ================================================================================== model
+
+def test_the_model_is_valid() -> None:
+    assert_models_valid([CALEFA], identities=[{}])
+
+
+def test_every_key_is_one_point_and_every_point_has_a_key() -> None:
+    keys = PointKey.all()
+    assert len(set(keys)) == len(keys)
+    assert set(keys) == set(resolve(CALEFA, {}, Level.TEST).points)
+
+
+def test_the_key_strings_never_change() -> None:
+    assert (PointKey.DHW_TEMP, PointKey.ROOM_TEMP_SET, PointKey.HEAT_CURVE_SLOPE, PointKey.THERMISTOR_T1_TEMP) == \
+           ("dhw_temp", "room_temp_set", "heat_curve_slope", "thermistor_t1_temp")
+
+
+def test_units_are_exactly_the_units_the_model_uses() -> None:
+    points = resolve(CALEFA, {}, Level.TEST).points.values()
+    assert UNITS == {point.unit for point in points if point.unit is not None}
+
+
+def test_a_guess_is_read_only_at_the_test_level() -> None:
+    guesses = {point.key for point in POINTS if point.certainty is Certainty.INFERRED}
+    assert guesses
+    documented, _ = _connected()
+    assert not guesses & set(documented.points)
+    test, _ = _connected(level=Level.TEST)
+    assert guesses <= set(test.points)
+
+
+def test_every_point_is_at_an_address_the_newest_known_firmware_has() -> None:
+    known = known_addresses((2, 12))
+    assert [point.key for point in POINTS if not within(point, known)] == []
+
+
+def test_the_reference_lists_every_register_the_library_reads_with_its_level() -> None:
+    """The document changes with the code: a point, its register and its level, row by row."""
+    section = REFERENCE.read_text("utf-8").split("## What the library reads", 1)[1].split("\n## ", 1)[0]
+    rows = re.findall(r"^\| `(\w+)` \| (IR|HR|DI) (\d+)(?:-(\d+))? \| (\w+) \| ([^|]*)\|$", section, re.MULTILINE)
+    listed = {key: (TABLES[table], int(first), int(last or first), LEVELS[level], written.strip())
+              for key, table, first, last, level, written in rows}
+    assert len(listed) == len(rows)
+    found: dict[str, tuple[Any, ...]] = {}
+    for point in POINTS:
+        assert point.read is not None
+        _, _, _, _, written = listed.get(point.key, (None, None, None, None, ""))
+        found[point.key] = (type(point.read), point.read.address, point.read.address + point.registers - 1,
+                            point.certainty, written if point.writable else "")
+    assert listed == found
+
+
+def test_only_the_room_temperature_and_the_slope_are_written_within_the_guides_ranges() -> None:
+    writable = {point.key: point.write_range() for point in POINTS if point.writable}
+    assert set(writable) == {PointKey.ROOM_TEMP_SET, PointKey.HEAT_CURVE_SLOPE}
+    room, slope = writable[PointKey.ROOM_TEMP_SET], writable[PointKey.HEAT_CURVE_SLOPE]
+    assert room is not None and (room.min, room.max) == (10.0, 30.0)
+    assert slope is not None and (slope.min, slope.max) == (0.1, 4.0)
+
+
+def test_a_change_of_the_alarm_summary_reads_the_alarms() -> None:
+    points = resolve(CALEFA, {}, Level.DOCUMENTED).points
+    for key in (PointKey.SYSTEM_WARNING, PointKey.SYSTEM_ERROR):
+        point = points[key]
+        assert point.poll_always and point.poll_rate is PollRate.FAST
+        assert point.on_change is not None and point.on_change.targets == ALARM
+    assert points[PointKey.DHW_FLOW_SENSOR_FAILURE].labels["kind"] == "alarm"
+
+
+def test_a_new_room_temperature_rereads_the_target_the_heating_aims_for() -> None:
+    points = resolve(CALEFA, {}, Level.DOCUMENTED).points
+    assert points[PointKey.ROOM_TEMP_SET].on_write == Refresh(Labels(group=ROOM_TARGET))
+    assert points[PointKey.ROOM_TEMP_TARGET_ACTIVE].labels["group"] == ROOM_TARGET
+
+
+# ================================================================== firmware and addresses
+
+def test_known_addresses_are_the_firmwares_own() -> None:
+    known = known_addresses((2, 12))
+    assert len(known[DiscreteInput]) == 47
+    assert len(known[HoldingRegister]) == 316
+    assert len(known[InputRegister]) == 837
+
+
+def test_an_unknown_firmware_has_the_addresses_every_known_firmware_has() -> None:
+    newest, oldest, unknown = known_addresses((2, 12)), known_addresses((2, 6)), known_addresses((9, 9))
+    assert unknown == known_addresses(None)
+    for table in (DiscreteInput, HoldingRegister, InputRegister):
+        assert unknown[table] == newest[table] & oldest[table]
+
+
+def test_the_simulated_unit_has_exactly_its_firmwares_addresses() -> None:
+    unit = simulated_unit((2, 6))
+    assert set(unit.input_registers) == known_addresses((2, 6))[InputRegister]
+    assert (unit.input_registers[12], unit.input_registers[13]) == (2, 6)
+    with pytest.raises(ValueError, match="2.7"):
+        simulated_unit((2, 7))
+
+
+def test_on_firmware_2_12_every_point_is_read() -> None:
+    client, unit = _connected()
+    assert set(client.points) == {point.key for point in POINTS if point.certainty is not Certainty.INFERRED}
+    _every_read_is_of_addresses_the_unit_has(unit)
+
+
+def test_on_firmware_2_6_only_what_it_has_is_read() -> None:
+    client, unit = _connected(simulated_unit((2, 6)))
+    assert PointKey.DHW_TEMP in client.points
+    assert PointKey.THERMISTOR_T1_TEMP not in client.points
+    assert PointKey.HEATING_PRESSURE not in client.points
+    assert PointKey.DHW_LOW_ENERGY not in client.points
+    _every_read_is_of_addresses_the_unit_has(unit)
+
+
+def test_on_an_unknown_firmware_only_what_every_known_one_has_is_read(caplog: pytest.LogCaptureFixture) -> None:
+    unit = simulated_unit()
+    unit.input_registers[13] = 13
+    with caplog.at_level(logging.WARNING):
+        client, _ = _connected(unit)
+    assert "2.13" in caplog.text
+    assert PointKey.THERMISTOR_T1_TEMP not in client.points
+    assert PointKey.DHW_TEMP in client.points
+
+
+def test_a_firmware_that_cannot_be_read_reads_what_every_known_one_has(caplog: pytest.LogCaptureFixture) -> None:
+    unit = simulated_unit()
+    unit.input_registers[12] = 0xFFFF
+    with caplog.at_level(logging.WARNING):
+        client, _ = _connected(unit)
+    assert "unknown" in caplog.text
+    assert firmware_version(client) is None
+    assert PointKey.THERMISTOR_T1_TEMP not in client.points
+
+
+def test_the_coil_table_is_never_asked() -> None:
+    _, unit = _connected()
+    assert FunctionCode.READ_COILS not in unit.function_codes()
+
+
+# ================================================================================ values
+
+def test_temperatures_are_signed_hundredths_and_32767_is_no_reading() -> None:
+    unit = simulated_unit()
+    unit.input_registers[20] = 0x10000 - 250
+    client, _ = _connected(unit)
+    assert _value(client, PointKey.OUTDOOR_TEMP) == -2.5
+    assert _value(client, PointKey.DHW_TEMP) == 46.7
+    t7 = client.value(PointKey.THERMISTOR_T7_TEMP)
+    assert t7 is not None and (t7.value, t7.quality) == (None, Quality.NO_DATA)
+
+
+def test_the_values_a_calefa_ii_gave_read_as_their_meaning() -> None:
+    client, _ = _connected()
+    assert _value(client, PointKey.LOCATION_NAME) == "Location"
+    assert _value(client, PointKey.DHW_MODE) is DhwMode.ECO
+    assert _value(client, PointKey.DHW_BOOST_PUMP_MODE) is BoostPumpMode.LOW
+    assert _value(client, PointKey.DHW_CIRCULATION_STATE) is CirculationState.NONE
+    assert _value(client, PointKey.MODBUS_MODE) is ModbusMode.READ_WRITE
+    assert _value(client, PointKey.DHW_TEMP_SET) == 53.0
+    assert _value(client, PointKey.DHW_EXCLUDE_FROM_VACATION) is True
+    assert _value(client, PointKey.HEAT_CURVE_SLOPE) == 0.6
+    assert _value(client, PointKey.RETURN_LIMITER_MAX_GAIN) == -2.0
+    assert _value(client, PointKey.HEATING_PRESSURE) == 0.7
+    assert _value(client, PointKey.SYSTEM_WARNING) is True
+
+
+def test_a_switch_answering_255_has_no_value() -> None:
+    unit = simulated_unit()
+    unit.holding_registers[27] = 255
+    client, _ = _connected(unit)
+    vacation = client.value(PointKey.VACATION_ENABLE)
+    assert vacation is not None and (vacation.value, vacation.quality) == (None, Quality.NO_DATA)
+
+
+def test_the_unit_says_its_firmware_and_serial_number() -> None:
+    client, _ = _connected()
+    assert firmware_version(client) == "2.12"
+    assert serial_number(client) == f"{SERIAL_NUMBER_PREFIX}-{SERIAL_NUMBER}"
+
+
+def test_no_serial_number_without_its_prefix() -> None:
+    unit = simulated_unit()
+    unit.input_registers[14] = 0xFFFF
+    client, _ = _connected(unit)
+    assert serial_number(client) is None
+
+
+# ================================================================================ writes
+
+def test_the_room_temperature_is_written_in_hundredths() -> None:
+    client, unit = _connected()
+    assert asyncio.run(client.write(PointKey.ROOM_TEMP_SET, 21.5)) is True
+    assert unit.holding_registers[7501] == 2150
+
+
+def test_the_slope_is_written_in_tenths() -> None:
+    client, unit = _connected()
+    assert asyncio.run(client.write(PointKey.HEAT_CURVE_SLOPE, 1.2)) is True
+    assert unit.holding_registers[7701] == 12
+
+
+@pytest.mark.parametrize(("key", "value"), [(PointKey.ROOM_TEMP_SET, 31.0), (PointKey.HEAT_CURVE_SLOPE, 4.1)])
+def test_a_value_outside_the_guides_range_is_refused(key: Key[float], value: float) -> None:
+    client, unit = _connected()
+    before = dict(unit.holding_registers)
+    with pytest.raises(InvalidValueError):
+        asyncio.run(client.write(key, value))
+    assert unit.holding_registers == before
+
+
+def test_a_setting_with_no_known_range_cannot_be_written() -> None:
+    client, _ = _connected()
+    assert not client.can_write(PointKey.DHW_TEMP_SET)
+
+
+def test_a_read_only_client_refuses_every_write() -> None:
+    client, unit = _connected(read_only=True)
+    with pytest.raises(ReadOnlyError):
+        asyncio.run(client.write(PointKey.ROOM_TEMP_SET, 21.0))
+    assert unit.holding_registers[7501] == 2300
+
+
+# ================================================================================ client
+
+def test_a_client_of_its_own_is_made_for_the_units_port() -> None:
+    client = create_client(host="192.0.2.10", port=12345)
+    assert isinstance(client, Client)
+    assert client.status(Status.CONNECTED).value is not True
+
+
+def test_the_firmware_table_names_both_firmwares_read() -> None:
+    assert set(FIRMWARE_RANGES) == {(2, 6), (2, 12)}

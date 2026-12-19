@@ -4,9 +4,41 @@ Event-driven, async Python client for the Wavin Calefa II district heating unit 
 DHW-212 V ITC) over Modbus TCP on your own network: its sensors, settings and alarms, typed, and
 told when a value changes. Built on `modbus_event_connect`.
 
-Status: in development. What is known about the unit's registers: `docs/calefa-modbus-reference.md`.
+What is known about the unit's registers, how sure each value is, and which of them the library
+reads: [the Modbus reference](https://github.com/HairingX/wavin_calefa_connect/blob/main/docs/calefa-modbus-reference.md).
 
 ## Connecting the unit
 
 Put a network cable in the LAN port under the Calefa's display. The unit then serves Modbus TCP,
 unit id 1, on a port of its own (not 502). Give the unit a fixed address in your router.
+
+## Use
+
+```python
+import asyncio
+
+from wavin_calefa_connect import PointKey, create_client
+
+
+async def main() -> None:
+    client = create_client(host="192.0.2.10", port=12345)
+    await client.connect()
+    print(client.value(PointKey.DHW_TEMP))
+
+    def changed(key, old, new):
+        print(key, new.value)
+
+    client.subscribe(PointKey.HEATING_SUPPLY_TEMP, changed)
+    await client.run()
+
+
+asyncio.run(main())
+```
+
+The client reads only the registers the unit's firmware is known to have: a read that touches one
+address the unit does not have is refused as a whole. It writes only the room temperature
+(10-30 °C) and the heat curve slope (0.1-4.0); `create_client(..., read_only=True)` refuses every
+write.
+
+`wavin_calefa_connect.testing.simulated_unit()` gives a test a simulated Calefa II with the values
+one gave.

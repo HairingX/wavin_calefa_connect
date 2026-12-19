@@ -158,6 +158,102 @@ The heating hysteresis and offset in the display change no register.
 | IR 129x1-129x4 | Per sensor x = 0-6: temperature, ADC count (12-bit; lower is hotter; 4090 open), status word, signed offset | | Reported |
 | IR 10001-10006 | The same six temperatures in another order (T1, T2, T3, T4, T5, T6) | | Measured |
 
+## What the library reads
+
+The library reads only the registers below, each with the key of its point and the level above;
+a point at the level Test is read only by a client created at the Test level. It reads a
+register only when the firmware the unit reports (IR 12 / 13) is known to have it, by the valid
+ranges above; on a firmware not in that table, or when the version cannot be read, only the
+addresses every firmware in it has. A read never spans an address no point needs, and asks for
+at most 125 registers or 2000 discrete inputs, as the full scan did.
+
+It writes only the two registers whose range Wavin's installer guide for the Calefa II V gives:
+the room temperature, 10-30 °C, and the heat curve slope, 0.1-4.0. Every other register is
+read only, as no range is known for it.
+
+| Key | Register | Level | Written, range |
+|---|---|---|---|
+| `datapoint_major` | IR 1 | Measured |  |
+| `datapoint_minor` | IR 2 | Measured |  |
+| `device_type` | IR 10 | Verified |  |
+| `hardware_major` | IR 11 | Measured |  |
+| `software_major` | IR 12 | Verified |  |
+| `software_minor` | IR 13 | Verified |  |
+| `serial_number_prefix` | IR 14 | Verified |  |
+| `serial_number` | IR 15-16 | Measured |  |
+| `outdoor_temp` | IR 20 | Measured |  |
+| `outdoor_temp_filtered` | IR 21 | Measured |  |
+| `outdoor_temp_averaged` | IR 22 | Measured |  |
+| `modbus_mode` | HR 6 | Measured |  |
+| `location_name` | HR 10-25 | Verified |  |
+| `standby_enable` | HR 26 | Measured |  |
+| `vacation_enable` | HR 27 | Measured |  |
+| `system_warning` | DI 1 | Measured |  |
+| `system_error` | DI 2 | Measured |  |
+| `dhw_state` | IR 6502 | Measured |  |
+| `dhw_blocking_source` | IR 6503 | Measured |  |
+| `dhw_circulation_state` | IR 6504 | Measured |  |
+| `dhw_temp` | IR 6505 | Measured |  |
+| `dhw_source_inlet_temp` | IR 6506 | Measured |  |
+| `dhw_source_return_temp` | IR 6507 | Measured |  |
+| `dhw_cold_water_temp` | IR 6509 | Measured |  |
+| `dhw_cold_water_flow` | IR 6510 | Measured |  |
+| `dhw_valve_position` | IR 6511 | Reported |  |
+| `dhw_boost_pump_state` | IR 6512 | Measured |  |
+| `dhw_regulator_phase` | IR 6513 | Reported |  |
+| `dhw_mode` | HR 6517 | Measured |  |
+| `dhw_access_level` | HR 6518 | Measured |  |
+| `dhw_block_request` | HR 6519 | Measured |  |
+| `dhw_temp_set` | HR 6521 | Measured |  |
+| `dhw_bypass_temp` | HR 6522 | Measured |  |
+| `dhw_circulation_pump_present` | HR 6523 | Measured |  |
+| `dhw_circulation_inlet_temp` | HR 6524 | Measured |  |
+| `dhw_exclude_from_vacation` | HR 6525 | Measured |  |
+| `dhw_exclude_from_standby` | HR 6526 | Measured |  |
+| `dhw_boost_pump_mode` | HR 6527 | Measured |  |
+| `dhw_low_energy` | DI 6503 | Measured |  |
+| `dhw_temp_high` | DI 6504 | Measured |  |
+| `dhw_motor_failure` | DI 6505 | Measured |  |
+| `dhw_source_inlet_sensor_failure` | DI 6506 | Measured |  |
+| `dhw_source_return_sensor_failure` | DI 6507 | Measured |  |
+| `dhw_sensor_failure` | DI 6508 | Measured |  |
+| `dhw_cold_water_sensor_failure` | DI 6509 | Measured |  |
+| `dhw_pressure_high` | DI 6510 | Measured |  |
+| `dhw_pressure_low` | DI 6511 | Measured |  |
+| `dhw_pressure_critical_low` | DI 6512 | Measured |  |
+| `dhw_flow_sensor_failure` | DI 6513 | Measured |  |
+| `room_temp_set` | HR 7501 | Reported | 10-30 °C |
+| `room_temp_eco` | HR 7502 | Reported |  |
+| `room_temp_comfort` | HR 7503 | Reported |  |
+| `room_temp_extra_comfort` | HR 7504 | Reported |  |
+| `room_temp_target_active` | IR 7510 | Reported |  |
+| `heating_active` | IR 7301 | Reported |  |
+| `heating_pressure` | IR 7310 | Reported |  |
+| `heating_supply_temp` | IR 7701 | Measured |  |
+| `heating_exchanger_primary_return_temp` | IR 7702 | Measured |  |
+| `heating_supply_temp_target` | IR 7703 | Reported |  |
+| `heating_pump_demand` | IR 7704 | Test |  |
+| `heating_pump_state` | IR 7705 | Test |  |
+| `heating_valve_position` | IR 7706 | Reported |  |
+| `heat_curve_slope` | HR 7701 | Reported | 0.1-4.0 |
+| `heating_offset` | HR 7705 | Reported |  |
+| `heat_curve_supply_min` | HR 7706 | Reported |  |
+| `heat_curve_supply_max` | HR 7707 | Reported |  |
+| `heating_regulator_p_gain` | HR 7708 | Reported |  |
+| `heating_regulator_i_time` | HR 7709 | Reported |  |
+| `return_limiter_mode` | HR 7713 | Test |  |
+| `return_limiter_min_temp` | HR 7714 | Test |  |
+| `return_limiter_max_temp` | HR 7716 | Reported |  |
+| `return_limiter_max_gain` | HR 7717 | Reported |  |
+| `return_limiter_priority` | HR 7718 | Reported |  |
+| `thermistor_t1_temp` | IR 12801 | Measured |  |
+| `thermistor_t2_temp` | IR 12802 | Measured |  |
+| `thermistor_t3_temp` | IR 12803 | Measured |  |
+| `thermistor_t4_temp` | IR 12804 | Measured |  |
+| `thermistor_t5_temp` | IR 12805 | Measured |  |
+| `thermistor_t6_temp` | IR 12806 | Measured |  |
+| `thermistor_t7_temp` | IR 12807 | Measured |  |
+
 ## Faults the unit shows
 
 The display's codes (installer guide for the Calefa II V). Which bits carry them over Modbus is
