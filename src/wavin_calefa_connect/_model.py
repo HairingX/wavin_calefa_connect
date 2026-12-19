@@ -1,0 +1,492 @@
+"""The Wavin Calefa II controller DHW-212 V ITC as a modbus_event_connect model: its registers,
+the addresses each firmware has, how often each point is read, and how it is talked to."""
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping, Sequence
+from enum import IntEnum
+from types import MappingProxyType
+from typing import Any
+
+from modbus_event_connect import (
+    Attempts,
+    Certainty,
+    DataType,
+    Exponential,
+    Key,
+    Labels,
+    Limits,
+    Point,
+    PollRate,
+    Refresh,
+    Retry,
+    Scan,
+    Section,
+    Unit,
+)
+from modbus_event_connect.modbus import (
+    DiscreteInput,
+    HoldingRegister,
+    InputRegister,
+    ModbusModel,
+    SingleWrite,
+    plain,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+type Table = type[DiscreteInput] | type[HoldingRegister] | type[InputRegister]
+type Firmware = tuple[int, int]
+
+
+def _ranges(*spans: tuple[int, int]) -> tuple[range, ...]:
+    return tuple(range(first, last + 1) for first, last in spans)
+
+
+FIRMWARE_RANGES: Mapping[Firmware, Mapping[Table, tuple[range, ...]]] = MappingProxyType({
+    # A scan of every address of the three tables.
+    (2, 12): MappingProxyType({
+        DiscreteInput: _ranges((1, 5), (6503, 6517), (7301, 7302), (7304, 7310), (7501, 7512), (7701, 7706)),
+        HoldingRegister: _ranges((3, 43), (50, 50), (6501, 6519), (6521, 6538), (7301, 7306), (7501, 7525),
+                                 (7701, 7724), (10001, 10041), (10046, 10046), (10050, 10061), (10063, 10190)),
+        InputRegister: _ranges((1, 2), (10, 27), (6502, 6515), (7301, 7310), (7501, 7511), (7701, 7724),
+                               (10001, 10011), (10017, 10728), (12801, 12807),
+                               *((12901 + 10 * n, 12904 + 10 * n) for n in range(7))),
+    }),
+    # A scan near the known blocks only: an address left out may be there too.
+    (2, 6): MappingProxyType({
+        DiscreteInput: _ranges((1, 5), (7701, 7706)),
+        HoldingRegister: _ranges((3, 33), (35, 42), (50, 50), (6501, 6519), (6521, 6536), (7301, 7304),
+                                 (7501, 7525), (7701, 7725), (10001, 10019)),
+        InputRegister: _ranges((1, 2), (10, 24), (6502, 6515), (7301, 7309), (7501, 7511), (7701, 7707),
+                               (10001, 10011), (10017, 10019)),
+    }),
+})
+"""The addresses each firmware is known to have, by table. A read that touches one address the
+unit does not have is refused as a whole, so only these are read."""
+
+
+def known_addresses(firmware: Firmware | None) -> Mapping[Table, frozenset[int]]:
+    """The addresses known for `firmware`: for a firmware not in `FIRMWARE_RANGES`, or none,
+    those every known firmware has."""
+    known = ([FIRMWARE_RANGES[firmware]] if firmware is not None and firmware in FIRMWARE_RANGES
+             else list(FIRMWARE_RANGES.values()))
+    found: dict[Table, frozenset[int]] = {}
+    for table in (DiscreteInput, HoldingRegister, InputRegister):
+        common: frozenset[int] | None = None
+        for ranges in known:
+            addresses = frozenset(address for numbers in ranges[table] for address in numbers)
+            common = addresses if common is None else common & addresses
+        found[table] = common or frozenset()
+    return MappingProxyType(found)
+
+
+# ======================================================================= value vocabularies
+
+
+class DhwMode(IntEnum):
+    """Values of the hot water mode register."""
+    SCHEDULE = 0
+    SCHEDULE_ADAPTIVE = 1
+    ECO = 2
+    """Circulation and hot bypass are off."""
+    COMFORT = 3
+    """Circulation and hot bypass are on."""
+
+
+class CirculationState(IntEnum):
+    """Values of the hot water circulation state register."""
+    NONE = 0
+    """Circulation is disabled."""
+    IDLE = 1
+    ON = 2
+
+
+class BoostPumpMode(IntEnum):
+    """Values of the hot water boost pump mode register."""
+    OFF = 0
+    LOW = 1
+    HIGH = 2
+
+
+class ModbusMode(IntEnum):
+    """Values of the Modbus mode register."""
+    DISABLED = 0
+    READ_ONLY = 1
+    READ_WRITE = 2
+    WRITE_WITH_PASSWORD = 3
+
+
+# ==================================================================================== keys
+#
+# Every point has its key here, with the type of its value. The key strings never change.
+
+
+def _members[K](namespace: type, kind: type[K]) -> tuple[K, ...]:
+    return tuple(value for value in vars(namespace).values() if isinstance(value, kind))
+
+
+class PointKey:
+    """The key of each point of the unit."""
+    # The location: the controller itself.
+    DATAPOINT_MAJOR = Key("datapoint_major", int)
+    DATAPOINT_MINOR = Key("datapoint_minor", int)
+    DEVICE_TYPE = Key("device_type", int)
+    HARDWARE_MAJOR = Key("hardware_major", int)
+    SOFTWARE_MAJOR = Key("software_major", int)
+    SOFTWARE_MINOR = Key("software_minor", int)
+    SERIAL_NUMBER_PREFIX = Key("serial_number_prefix", int)
+    SERIAL_NUMBER = Key("serial_number", int)
+    OUTDOOR_TEMP = Key("outdoor_temp", float)
+    OUTDOOR_TEMP_FILTERED = Key("outdoor_temp_filtered", float)
+    OUTDOOR_TEMP_AVERAGED = Key("outdoor_temp_averaged", float)
+    MODBUS_MODE = Key("modbus_mode", ModbusMode)
+    LOCATION_NAME = Key("location_name", str)
+    STANDBY_ENABLE = Key("standby_enable", bool)
+    VACATION_ENABLE = Key("vacation_enable", bool)
+    SYSTEM_WARNING = Key("system_warning", bool)
+    SYSTEM_ERROR = Key("system_error", bool)
+
+    # Domestic hot water (DHW).
+    DHW_STATE = Key("dhw_state", int)
+    """The manual and a reading on a Calefa II disagree on what its values mean."""
+    DHW_BLOCKING_SOURCE = Key("dhw_blocking_source", int)
+    DHW_CIRCULATION_STATE = Key("dhw_circulation_state", CirculationState)
+    DHW_TEMP = Key("dhw_temp", float)
+    """The hot water leaving the unit (T4)."""
+    DHW_SOURCE_INLET_TEMP = Key("dhw_source_inlet_temp", float)
+    """The district heating supply (T5)."""
+    DHW_SOURCE_RETURN_TEMP = Key("dhw_source_return_temp", float)
+    """The district heating side of the hot water exchanger, on its way back (T6)."""
+    DHW_COLD_WATER_TEMP = Key("dhw_cold_water_temp", float)
+    """The cold water coming in (T3); it warms up inside the unit while no water runs."""
+    DHW_COLD_WATER_FLOW = Key("dhw_cold_water_flow", int)
+    DHW_VALVE_POSITION = Key("dhw_valve_position", float)
+    DHW_BOOST_PUMP_STATE = Key("dhw_boost_pump_state", int)
+    DHW_REGULATOR_PHASE = Key("dhw_regulator_phase", int)
+    DHW_MODE = Key("dhw_mode", DhwMode)
+    DHW_ACCESS_LEVEL = Key("dhw_access_level", int)
+    """The display's access level, user or installer."""
+    DHW_BLOCK_REQUEST = Key("dhw_block_request", bool)
+    """Whether heating and bypass are blocked."""
+    DHW_TEMP_SET = Key("dhw_temp_set", float)
+    DHW_BYPASS_TEMP = Key("dhw_bypass_temp", float)
+    DHW_CIRCULATION_PUMP_PRESENT = Key("dhw_circulation_pump_present", bool)
+    DHW_CIRCULATION_INLET_TEMP = Key("dhw_circulation_inlet_temp", float)
+    DHW_EXCLUDE_FROM_VACATION = Key("dhw_exclude_from_vacation", bool)
+    DHW_EXCLUDE_FROM_STANDBY = Key("dhw_exclude_from_standby", bool)
+    DHW_BOOST_PUMP_MODE = Key("dhw_boost_pump_mode", BoostPumpMode)
+    DHW_LOW_ENERGY = Key("dhw_low_energy", bool)
+    DHW_TEMP_HIGH = Key("dhw_temp_high", bool)
+    DHW_MOTOR_FAILURE = Key("dhw_motor_failure", bool)
+    DHW_SOURCE_INLET_SENSOR_FAILURE = Key("dhw_source_inlet_sensor_failure", bool)
+    DHW_SOURCE_RETURN_SENSOR_FAILURE = Key("dhw_source_return_sensor_failure", bool)
+    DHW_SENSOR_FAILURE = Key("dhw_sensor_failure", bool)
+    DHW_COLD_WATER_SENSOR_FAILURE = Key("dhw_cold_water_sensor_failure", bool)
+    DHW_PRESSURE_HIGH = Key("dhw_pressure_high", bool)
+    DHW_PRESSURE_LOW = Key("dhw_pressure_low", bool)
+    DHW_PRESSURE_CRITICAL_LOW = Key("dhw_pressure_critical_low", bool)
+    DHW_FLOW_SENSOR_FAILURE = Key("dhw_flow_sensor_failure", bool)
+
+    # The room temperature the heating aims for.
+    ROOM_TEMP_SET = Key("room_temp_set", float)
+    ROOM_TEMP_ECO = Key("room_temp_eco", float)
+    ROOM_TEMP_COMFORT = Key("room_temp_comfort", float)
+    ROOM_TEMP_EXTRA_COMFORT = Key("room_temp_extra_comfort", float)
+    ROOM_TEMP_TARGET_ACTIVE = Key("room_temp_target_active", float)
+
+    # The heating circuit.
+    HEATING_ACTIVE = Key("heating_active", bool)
+    HEATING_PRESSURE = Key("heating_pressure", float)
+    HEATING_SUPPLY_TEMP = Key("heating_supply_temp", float)
+    """The water sent to the heating (T2)."""
+    HEATING_EXCHANGER_PRIMARY_RETURN_TEMP = Key("heating_exchanger_primary_return_temp", float)
+    """The district heating side of the heating exchanger, on its way back (T1)."""
+    HEATING_SUPPLY_TEMP_TARGET = Key("heating_supply_temp_target", float)
+    """What the heat curve asks the supply to be."""
+    HEATING_PUMP_DEMAND = Key("heating_pump_demand", int)
+    HEATING_PUMP_STATE = Key("heating_pump_state", int)
+    HEATING_VALVE_POSITION = Key("heating_valve_position", float)
+    HEAT_CURVE_SLOPE = Key("heat_curve_slope", float)
+    HEATING_OFFSET = Key("heating_offset", float)
+    HEAT_CURVE_SUPPLY_MIN = Key("heat_curve_supply_min", float)
+    HEAT_CURVE_SUPPLY_MAX = Key("heat_curve_supply_max", float)
+    HEATING_REGULATOR_P_GAIN = Key("heating_regulator_p_gain", float)
+    HEATING_REGULATOR_I_TIME = Key("heating_regulator_i_time", int)
+    RETURN_LIMITER_MODE = Key("return_limiter_mode", int)
+    RETURN_LIMITER_MIN_TEMP = Key("return_limiter_min_temp", float)
+    RETURN_LIMITER_MAX_TEMP = Key("return_limiter_max_temp", float)
+    RETURN_LIMITER_MAX_GAIN = Key("return_limiter_max_gain", float)
+    RETURN_LIMITER_PRIORITY = Key("return_limiter_priority", bool)
+    """Whether the return limit goes before the supply temperature."""
+
+    # The thermistor inputs, as the controller board numbers them.
+    THERMISTOR_T1_TEMP = Key("thermistor_t1_temp", float)
+    THERMISTOR_T2_TEMP = Key("thermistor_t2_temp", float)
+    THERMISTOR_T3_TEMP = Key("thermistor_t3_temp", float)
+    THERMISTOR_T4_TEMP = Key("thermistor_t4_temp", float)
+    THERMISTOR_T5_TEMP = Key("thermistor_t5_temp", float)
+    THERMISTOR_T6_TEMP = Key("thermistor_t6_temp", float)
+    THERMISTOR_T7_TEMP = Key("thermistor_t7_temp", float)
+    """Not connected on a DHW-212 V ITC."""
+
+    @classmethod
+    def all(cls) -> tuple[Key[Any], ...]:
+        """Every key, in the order declared."""
+        kind: type[Key[Any]] = Key
+        return _members(cls, kind)
+
+
+UNITS = frozenset({Unit.CELSIUS, Unit.PERCENT, Unit.BAR, Unit.LITERS_PER_HOUR})
+"""Every unit a Calefa value has."""
+
+_ALARM_KIND = "alarm"
+ALARM = Labels(kind=_ALARM_KIND)
+"""Every alarm and warning bit."""
+
+ROOM_TARGET = "room_target"
+"""The label group of the room target the heating aims for now, which a write of the room
+setpoint changes."""
+
+
+# ================================================================================ encodings
+#
+# Temperatures are signed hundredths, 0x7FFF being no reading; a register naming a state gives
+# 0xFF for none, as in the Sentio manual's types.
+
+_NO_READING = range(-0x8000, 0x7FFF)
+
+
+def _number[T](key: Key[T], read: InputRegister | HoldingRegister, *, poll_rate: PollRate,
+               certainty: Certainty, maximum: int = 0xFE, unit: Unit | None = None) -> Point[T]:
+    """An unsigned number or a state, 0 to `maximum`; anything above is no value."""
+    return Point(key, read=read, data_type=DataType.UINT16, valid_raw=range(0, maximum + 1), poll_rate=poll_rate,
+                 unit=unit, certainty=certainty)
+
+
+def _flag(key: Key[bool], read: InputRegister | HoldingRegister, *, poll_rate: PollRate,
+          certainty: Certainty) -> Point[bool]:
+    """0 off, 1 on; anything else is no value."""
+    return Point(key, read=read, data_type=DataType.BOOL, valid_raw=range(0, 2), poll_rate=poll_rate,
+                 certainty=certainty)
+
+
+def _hundredths(key: Key[float], read: InputRegister | HoldingRegister, *, poll_rate: PollRate,
+                certainty: Certainty, unit: Unit = Unit.CELSIUS, write: HoldingRegister | None = None,
+                limits: Limits | None = None, on_write: Refresh | None = None,
+                group: str | None = None) -> Point[float]:
+    """Signed hundredths; 0x7FFF is no reading."""
+    return Point(key, read=read, write=write, data_type=DataType.INT16, scale=0.01, valid_raw=_NO_READING,
+                 poll_rate=poll_rate, unit=unit, limits=limits, on_write=on_write, certainty=certainty,
+                 labels={"group": group} if group is not None else {})
+
+
+def _tenths(key: Key[float], read: HoldingRegister, *, certainty: Certainty, write: HoldingRegister | None = None,
+            limits: Limits | None = None) -> Point[float]:
+    """Signed tenths; 0x7FFF is taken as no reading, as for hundredths."""
+    return Point(key, read=read, write=write, data_type=DataType.INT16, scale=0.1, valid_raw=_NO_READING,
+                 poll_rate=PollRate.SLOW, limits=limits, certainty=certainty)
+
+
+def _alarm(key: Key[bool], read: DiscreteInput) -> Point[bool]:
+    """An alarm bit: read rarely by itself, and at once whenever the unit's summary changes."""
+    return Point(key, read=read, data_type=DataType.BOOL, poll_rate=PollRate.RARE, labels={"kind": _ALARM_KIND},
+                 certainty=Certainty.VERIFIED)
+
+
+def _summary(key: Key[bool], read: DiscreteInput) -> Point[bool]:
+    """One of the unit's two aggregated alarm bits, kept current since its change sets off reading
+    every alarm bit that is subscribed to."""
+    return Point(key, read=read, data_type=DataType.BOOL, poll_rate=PollRate.FAST, poll_always=True,
+                 on_change=Refresh(ALARM), certainty=Certainty.VERIFIED)
+
+
+_VERIFIED = Certainty.VERIFIED
+_REPORTED = Certainty.REPORTED
+_INFERRED = Certainty.INFERRED
+
+# ================================================================================== points
+
+LOCATION: list[Point[Any]] = [
+    _number(PointKey.DATAPOINT_MAJOR, InputRegister(1), poll_rate=PollRate.STATIC, certainty=_VERIFIED),
+    _number(PointKey.DATAPOINT_MINOR, InputRegister(2), poll_rate=PollRate.STATIC, certainty=_VERIFIED),
+    _number(PointKey.DEVICE_TYPE, InputRegister(10), poll_rate=PollRate.STATIC, certainty=_VERIFIED),
+    _number(PointKey.HARDWARE_MAJOR, InputRegister(11), poll_rate=PollRate.STATIC, certainty=_VERIFIED),
+    _number(PointKey.SOFTWARE_MAJOR, InputRegister(12), poll_rate=PollRate.STATIC, certainty=_VERIFIED),
+    _number(PointKey.SOFTWARE_MINOR, InputRegister(13), poll_rate=PollRate.STATIC, certainty=_VERIFIED),
+    Point(PointKey.SERIAL_NUMBER_PREFIX, read=InputRegister(14), data_type=DataType.UINT16,
+          valid_raw=range(0, 0xFFFF), poll_rate=PollRate.STATIC, certainty=_VERIFIED),
+    Point(PointKey.SERIAL_NUMBER, read=InputRegister(15), data_type=DataType.UINT32,
+          valid_raw=range(0, 0xFFFFFFFF), poll_rate=PollRate.STATIC, certainty=_VERIFIED),
+    _hundredths(PointKey.OUTDOOR_TEMP, InputRegister(20), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
+    _hundredths(PointKey.OUTDOOR_TEMP_FILTERED, InputRegister(21), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
+    _hundredths(PointKey.OUTDOOR_TEMP_AVERAGED, InputRegister(22), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
+    _number(PointKey.MODBUS_MODE, HoldingRegister(6), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    Point(PointKey.LOCATION_NAME, read=HoldingRegister(10), data_type=DataType.string(16), poll_rate=PollRate.STATIC,
+          certainty=_VERIFIED),
+    _flag(PointKey.STANDBY_ENABLE, HoldingRegister(26), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _flag(PointKey.VACATION_ENABLE, HoldingRegister(27), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _summary(PointKey.SYSTEM_WARNING, DiscreteInput(1)),
+    _summary(PointKey.SYSTEM_ERROR, DiscreteInput(2)),
+]
+
+DHW: list[Point[Any]] = [
+    _number(PointKey.DHW_STATE, InputRegister(6502), poll_rate=PollRate.FAST, certainty=_VERIFIED),
+    _number(PointKey.DHW_BLOCKING_SOURCE, InputRegister(6503), poll_rate=PollRate.FAST, certainty=_VERIFIED),
+    _number(PointKey.DHW_CIRCULATION_STATE, InputRegister(6504), poll_rate=PollRate.FAST, certainty=_VERIFIED),
+    _hundredths(PointKey.DHW_TEMP, InputRegister(6505), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
+    _hundredths(PointKey.DHW_SOURCE_INLET_TEMP, InputRegister(6506), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
+    _hundredths(PointKey.DHW_SOURCE_RETURN_TEMP, InputRegister(6507), poll_rate=PollRate.MEDIUM,
+                certainty=_VERIFIED),
+    _hundredths(PointKey.DHW_COLD_WATER_TEMP, InputRegister(6509), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
+    Point(PointKey.DHW_COLD_WATER_FLOW, read=InputRegister(6510), data_type=DataType.UINT16,
+          valid_raw=range(0, 0xFFFF), poll_rate=PollRate.FAST, unit=Unit.LITERS_PER_HOUR, certainty=_VERIFIED),
+    _hundredths(PointKey.DHW_VALVE_POSITION, InputRegister(6511), poll_rate=PollRate.FAST, unit=Unit.PERCENT,
+                certainty=_REPORTED),
+    _number(PointKey.DHW_BOOST_PUMP_STATE, InputRegister(6512), poll_rate=PollRate.FAST, certainty=_VERIFIED),
+    _number(PointKey.DHW_REGULATOR_PHASE, InputRegister(6513), poll_rate=PollRate.FAST, certainty=_REPORTED),
+    _number(PointKey.DHW_MODE, HoldingRegister(6517), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _number(PointKey.DHW_ACCESS_LEVEL, HoldingRegister(6518), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _flag(PointKey.DHW_BLOCK_REQUEST, HoldingRegister(6519), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _hundredths(PointKey.DHW_TEMP_SET, HoldingRegister(6521), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _hundredths(PointKey.DHW_BYPASS_TEMP, HoldingRegister(6522), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _flag(PointKey.DHW_CIRCULATION_PUMP_PRESENT, HoldingRegister(6523), poll_rate=PollRate.SLOW,
+          certainty=_VERIFIED),
+    _hundredths(PointKey.DHW_CIRCULATION_INLET_TEMP, HoldingRegister(6524), poll_rate=PollRate.SLOW,
+                certainty=_VERIFIED),
+    _flag(PointKey.DHW_EXCLUDE_FROM_VACATION, HoldingRegister(6525), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _flag(PointKey.DHW_EXCLUDE_FROM_STANDBY, HoldingRegister(6526), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _number(PointKey.DHW_BOOST_PUMP_MODE, HoldingRegister(6527), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    *(_alarm(key, DiscreteInput(address)) for address, key in enumerate((
+        PointKey.DHW_LOW_ENERGY, PointKey.DHW_TEMP_HIGH, PointKey.DHW_MOTOR_FAILURE,
+        PointKey.DHW_SOURCE_INLET_SENSOR_FAILURE, PointKey.DHW_SOURCE_RETURN_SENSOR_FAILURE,
+        PointKey.DHW_SENSOR_FAILURE, PointKey.DHW_COLD_WATER_SENSOR_FAILURE, PointKey.DHW_PRESSURE_HIGH,
+        PointKey.DHW_PRESSURE_LOW, PointKey.DHW_PRESSURE_CRITICAL_LOW, PointKey.DHW_FLOW_SENSOR_FAILURE,
+    ), start=6503)),
+]
+
+ROOM_TEMP_LIMITS = Limits(10.0, 30.0)
+"""The room temperatures the installer guide gives: 10-30 °C."""
+
+HEAT_CURVE_SLOPE_LIMITS = Limits(0.1, 4.0, step=0.1)
+"""The slopes the installer guide gives: 0.1-4.0."""
+
+ROOM: list[Point[Any]] = [
+    _hundredths(PointKey.ROOM_TEMP_SET, HoldingRegister(7501), write=HoldingRegister(7501),
+                limits=ROOM_TEMP_LIMITS, on_write=Refresh(Labels(group=ROOM_TARGET)),
+                poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _hundredths(PointKey.ROOM_TEMP_ECO, HoldingRegister(7502), poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _hundredths(PointKey.ROOM_TEMP_COMFORT, HoldingRegister(7503), poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _hundredths(PointKey.ROOM_TEMP_EXTRA_COMFORT, HoldingRegister(7504), poll_rate=PollRate.SLOW,
+                certainty=_REPORTED),
+    _hundredths(PointKey.ROOM_TEMP_TARGET_ACTIVE, InputRegister(7510), poll_rate=PollRate.MEDIUM,
+                certainty=_REPORTED, group=ROOM_TARGET),
+]
+
+HEATING: list[Point[Any]] = [
+    _flag(PointKey.HEATING_ACTIVE, InputRegister(7301), poll_rate=PollRate.FAST, certainty=_REPORTED),
+    _hundredths(PointKey.HEATING_PRESSURE, InputRegister(7310), poll_rate=PollRate.MEDIUM, unit=Unit.BAR,
+                certainty=_REPORTED),
+    _hundredths(PointKey.HEATING_SUPPLY_TEMP, InputRegister(7701), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
+    _hundredths(PointKey.HEATING_EXCHANGER_PRIMARY_RETURN_TEMP, InputRegister(7702), poll_rate=PollRate.MEDIUM,
+                certainty=_VERIFIED),
+    _hundredths(PointKey.HEATING_SUPPLY_TEMP_TARGET, InputRegister(7703), poll_rate=PollRate.MEDIUM,
+                certainty=_REPORTED),
+    _number(PointKey.HEATING_PUMP_DEMAND, InputRegister(7704), poll_rate=PollRate.FAST, certainty=_INFERRED),
+    _number(PointKey.HEATING_PUMP_STATE, InputRegister(7705), poll_rate=PollRate.FAST, certainty=_INFERRED),
+    _hundredths(PointKey.HEATING_VALVE_POSITION, InputRegister(7706), poll_rate=PollRate.FAST, unit=Unit.PERCENT,
+                certainty=_REPORTED),
+    _tenths(PointKey.HEAT_CURVE_SLOPE, HoldingRegister(7701), write=HoldingRegister(7701),
+            limits=HEAT_CURVE_SLOPE_LIMITS, certainty=_REPORTED),
+    _hundredths(PointKey.HEATING_OFFSET, HoldingRegister(7705), poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _hundredths(PointKey.HEAT_CURVE_SUPPLY_MIN, HoldingRegister(7706), poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _hundredths(PointKey.HEAT_CURVE_SUPPLY_MAX, HoldingRegister(7707), poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _tenths(PointKey.HEATING_REGULATOR_P_GAIN, HoldingRegister(7708), certainty=_REPORTED),
+    _number(PointKey.HEATING_REGULATOR_I_TIME, HoldingRegister(7709), poll_rate=PollRate.SLOW,
+            maximum=0xFFFE, certainty=_REPORTED),
+    _number(PointKey.RETURN_LIMITER_MODE, HoldingRegister(7713), poll_rate=PollRate.SLOW, certainty=_INFERRED),
+    _hundredths(PointKey.RETURN_LIMITER_MIN_TEMP, HoldingRegister(7714), poll_rate=PollRate.SLOW,
+                certainty=_INFERRED),
+    _hundredths(PointKey.RETURN_LIMITER_MAX_TEMP, HoldingRegister(7716), poll_rate=PollRate.SLOW,
+                certainty=_REPORTED),
+    _tenths(PointKey.RETURN_LIMITER_MAX_GAIN, HoldingRegister(7717), certainty=_REPORTED),
+    _flag(PointKey.RETURN_LIMITER_PRIORITY, HoldingRegister(7718), poll_rate=PollRate.SLOW, certainty=_REPORTED),
+]
+
+THERMISTORS: list[Point[Any]] = [
+    _hundredths(key, InputRegister(address), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED)
+    for address, key in enumerate((
+        PointKey.THERMISTOR_T1_TEMP, PointKey.THERMISTOR_T2_TEMP, PointKey.THERMISTOR_T3_TEMP,
+        PointKey.THERMISTOR_T4_TEMP, PointKey.THERMISTOR_T5_TEMP, PointKey.THERMISTOR_T6_TEMP,
+        PointKey.THERMISTOR_T7_TEMP,
+    ), start=12801)
+]
+
+POINTS: Sequence[Point[Any]] = (*LOCATION, *DHW, *ROOM, *HEATING, *THERMISTORS)
+"""Every point of the unit, whatever its firmware has."""
+
+MAPPING_LIMIT = 65536
+"""How far up its discrete inputs, holding registers and input registers a mapping of the unit
+reads: every address Modbus has, 0-65535, as a firmware or model not known may hold a register
+anywhere. Its points read no coil, which the unit refuses (exception 1), so none is mapped."""
+
+
+# ==================================================================================== scan
+
+
+def within(point: Point[Any], known: Mapping[Table, frozenset[int]]) -> bool:
+    """Whether every address `point` reads is among `known`."""
+    read = point.read
+    assert isinstance(read, (DiscreteInput, HoldingRegister, InputRegister))
+    addresses = known[type(read)]
+    return all(address in addresses for address in range(read.address, read.address + point.registers))
+
+
+async def read_what_the_firmware_has(scan: Scan) -> None:
+    """Remove every point at an address the unit's firmware is not known to have.
+
+    The software version is read again at every scan check, so an update of the firmware scans
+    the unit again.
+    """
+    found = await scan.read((PointKey.SOFTWARE_MAJOR, PointKey.SOFTWARE_MINOR))
+    major, minor = found[PointKey.SOFTWARE_MAJOR].value, found[PointKey.SOFTWARE_MINOR].value
+    firmware: Firmware | None = (major, minor) if isinstance(major, int) and isinstance(minor, int) else None
+    if firmware not in FIRMWARE_RANGES:
+        _LOGGER.warning("Calefa firmware %s is not one whose registers are known; only the registers every "
+                        "known firmware has are read", "%d.%d" % firmware if firmware else "unknown")
+    known = known_addresses(firmware)
+    absent = [point.key for point in POINTS if not within(point, known)]
+    if absent:
+        scan.set_available(absent, False, reason="not known on this firmware")
+
+
+_BUSY = Retry(
+    Exponential(0.2, factor=2.0, max=None),  # guess
+    Attempts(5),  # guess
+)
+
+CALEFA = ModbusModel(
+    "Calefa II",
+    "Wavin",
+    [Section(LOCATION), Section(DHW), Section(ROOM), Section(HEATING), Section(THERMISTORS)],
+    poll_intervals={
+        PollRate.FAST: 10.0,  # guess
+        PollRate.MEDIUM: 30.0,  # guess
+        PollRate.SLOW: 60.0,  # guess
+        PollRate.RARE: 900.0,  # guess
+    },
+    read_back_after=1.0,  # guess
+    write_retry=_BUSY,
+    scan_check=PollRate.RARE,
+    identity_points=(),
+    scan_steps=[read_what_the_firmware_has],
+    numbering=plain(first_address=1),  # measured: the numbers are the addresses sent
+    max_registers=125,  # measured: a full scan read 125 registers at a time
+    max_bits=2000,  # measured: a full scan read 2000 discrete inputs at a time
+    single_write=SingleWrite.FC06,  # reported
+    bit_write=None,
+    busy=_BUSY,
+    answers_within=1.0,  # guess
+)
+"""The Wavin Calefa II: its points, how often each is read, and how it is talked to over Modbus
+TCP."""
