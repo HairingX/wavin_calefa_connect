@@ -425,6 +425,11 @@ THERMISTORS: list[Point[Any]] = [
 POINTS: Sequence[Point[Any]] = (*LOCATION, *DHW, *ROOM, *HEATING, *THERMISTORS)
 """Every point of the unit, whatever its firmware has."""
 
+MAPPING_LIMIT = 65536
+"""How far up its discrete inputs, holding registers and input registers a mapping of the unit
+reads: every address Modbus has, 0-65535, as a firmware or model not known may hold a register
+anywhere. Its points read no coil, which the unit refuses (exception 1), so none is mapped."""
+
 
 # ==================================================================================== scan
 

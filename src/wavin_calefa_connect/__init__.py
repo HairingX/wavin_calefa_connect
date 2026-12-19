@@ -7,6 +7,7 @@ uses, the errors, the model and the connection.
 from importlib.metadata import version as _installed_version
 
 from modbus_event_connect import (
+    Area,
     AuthenticationError,
     Candidate,
     CannotConnectError,
@@ -31,8 +32,11 @@ from modbus_event_connect import (
     PointsCallback,
     PollRate,
     Quality,
+    RawAddress,
     ReadOnlyError,
+    RegisterChange,
     Selector,
+    Snapshot,
     Status,
     StatusCallback,
     Transform,
@@ -42,15 +46,25 @@ from modbus_event_connect import (
     Write,
     WriteKind,
     WriteRange,
+    difference,
 )
 from modbus_event_connect.modbus import ModbusConnection, ModbusModel, ModbusTcpConnection
 
-from ._calefa import DEFAULT_UNIT_ID, create_client, create_client_on, firmware_version, serial_number
+from ._calefa import (
+    DEFAULT_UNIT_ID,
+    create_client,
+    create_client_on,
+    firmware_known,
+    firmware_version,
+    serial_number,
+)
 from ._model import (
     ALARM,
     CALEFA,
     FIRMWARE_RANGES,
     HEAT_CURVE_SLOPE_LIMITS,
+    MAPPING_LIMIT,
+    POINTS,
     ROOM_TEMP_LIMITS,
     UNITS,
     BoostPumpMode,
@@ -63,6 +77,7 @@ from ._model import (
 
 __version__ = _installed_version("wavin_calefa_connect")
 __all__ = [
+    "Area",
     "AuthenticationError",
     "Candidate",
     "CannotConnectError",
@@ -83,8 +98,11 @@ __all__ = [
     "PointsCallback",
     "PollRate",
     "Quality",
+    "RawAddress",
     "ReadOnlyError",
+    "RegisterChange",
     "Selector",
+    "Snapshot",
     "Status",
     "StatusCallback",
     "Unit",
@@ -93,6 +111,7 @@ __all__ = [
     "Write",
     "WriteKind",
     "WriteRange",
+    "difference",
     "Client",
     "DataType",
     "DataTypeKind",
@@ -104,12 +123,15 @@ __all__ = [
     "DEFAULT_UNIT_ID",
     "create_client",
     "create_client_on",
+    "firmware_known",
     "firmware_version",
     "serial_number",
     "ALARM",
     "CALEFA",
     "FIRMWARE_RANGES",
     "HEAT_CURVE_SLOPE_LIMITS",
+    "MAPPING_LIMIT",
+    "POINTS",
     "ROOM_TEMP_LIMITS",
     "UNITS",
     "BoostPumpMode",

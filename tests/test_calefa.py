@@ -14,7 +14,9 @@ from wavin_calefa_connect import (
     ALARM,
     CALEFA,
     FIRMWARE_RANGES,
+    MAPPING_LIMIT,
     UNITS,
+    Area,
     BoostPumpMode,
     Certainty,
     CirculationState,
@@ -32,6 +34,7 @@ from wavin_calefa_connect import (
     Status,
     create_client,
     create_client_on,
+    firmware_known,
     firmware_version,
     known_addresses,
     serial_number,
@@ -204,8 +207,15 @@ def test_on_an_unknown_firmware_only_what_every_known_one_has_is_read(caplog: py
     with caplog.at_level(logging.WARNING):
         client, _ = _connected(unit)
     assert "2.13" in caplog.text
+    assert not firmware_known(client)
     assert PointKey.THERMISTOR_T1_TEMP not in client.points
     assert PointKey.DHW_TEMP in client.points
+
+
+@pytest.mark.parametrize("firmware", sorted(FIRMWARE_RANGES))
+def test_each_firmware_whose_registers_are_known_is_known(firmware: tuple[int, int]) -> None:
+    client, _ = _connected(simulated_unit(firmware))
+    assert firmware_known(client)
 
 
 def test_a_firmware_that_cannot_be_read_reads_what_every_known_one_has(caplog: pytest.LogCaptureFixture) -> None:
@@ -215,6 +225,7 @@ def test_a_firmware_that_cannot_be_read_reads_what_every_known_one_has(caplog: p
         client, _ = _connected(unit)
     assert "unknown" in caplog.text
     assert firmware_version(client) is None
+    assert not firmware_known(client)
     assert PointKey.THERMISTOR_T1_TEMP not in client.points
 
 
@@ -316,3 +327,24 @@ def test_a_client_of_its_own_is_made_for_the_units_port() -> None:
 
 def test_the_firmware_table_names_both_firmwares_read() -> None:
     assert set(FIRMWARE_RANGES) == {(2, 6), (2, 12)}
+
+
+# ================================================================================= mapping
+
+
+def test_a_mapping_reads_every_address_of_the_three_tables_the_unit_answers_and_no_coil() -> None:
+    client, _ = _connected()
+    assert set(client.mapping_areas(limit=MAPPING_LIMIT)) == {
+        Area(space, 0, 65536) for space in ("discrete_input", "holding", "input")}
+
+
+def test_a_full_mapping_finds_every_address_the_unit_has_and_nothing_else() -> None:
+    client, unit = _connected()
+    unit.requests.clear()
+    found = asyncio.run(client.map_areas(limit=MAPPING_LIMIT))
+    tables = {"discrete_input": unit.discrete_inputs, "holding": unit.holding_registers,
+              "input": unit.input_registers}
+    assert {(a.space, a.number) for a in found.values} == {
+        (space, address) for space, table in tables.items() for address in table}
+    assert all(found.values[a] == tables[a.space][a.number] for a in found.values)
+    assert all(request.function is not FunctionCode.READ_COILS for request in unit.requests)

@@ -4,7 +4,7 @@ from __future__ import annotations
 from modbus_event_connect import CircuitBreaker, Client, Clock, Exponential, Key, Level, Retry
 from modbus_event_connect.modbus import ModbusConnection, ModbusDevice, ModbusTcpConnection
 
-from ._model import CALEFA, PointKey
+from ._model import CALEFA, FIRMWARE_RANGES, PointKey
 
 DEFAULT_UNIT_ID = 1
 """The unit id a Calefa II answers on over Modbus TCP."""
@@ -59,6 +59,13 @@ def firmware_version(client: Client) -> str | None:
     connect(); None if it reported none."""
     major, minor = _value(client, PointKey.SOFTWARE_MAJOR), _value(client, PointKey.SOFTWARE_MINOR)
     return f"{major}.{minor}" if major is not None and minor is not None else None
+
+
+def firmware_known(client: Client) -> bool:
+    """Whether the firmware the unit reported during connect() is one whose registers are known;
+    on any other, only the registers every known firmware has are read."""
+    major, minor = _value(client, PointKey.SOFTWARE_MAJOR), _value(client, PointKey.SOFTWARE_MINOR)
+    return major is not None and minor is not None and (major, minor) in FIRMWARE_RANGES
 
 
 def serial_number(client: Client) -> str | None:

@@ -38,7 +38,11 @@ asyncio.run(main())
 The client reads only the registers the unit's firmware is known to have: a read that touches one
 address the unit does not have is refused as a whole. It writes only the room temperature
 (10-30 °C) and the heat curve slope (0.1-4.0); `create_client(..., read_only=True)` refuses every
-write.
+write. `firmware_known(client)` says whether the firmware the unit reported is one of them.
+
+A firmware or model whose registers are not known can be mapped: `await
+client.map_areas(limit=MAPPING_LIMIT)` reads every address of the discrete inputs, holding
+registers and input registers once, and gives the raw word of each the unit has. It writes nothing.
 
 `wavin_calefa_connect.testing.simulated_unit()` gives a test a simulated Calefa II with the values
 one gave.
