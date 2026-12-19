@@ -1,0 +1,194 @@
+# Wavin Calefa II: Modbus reference
+
+What is known about the Modbus interface of the Wavin Calefa II controller DHW-212 V ITC, and how
+sure each value is. Wavin publishes no register map for the Calefa II. Its Sentio Modbus manual
+(`docs/Sentio_ModbusManual_EN_20240809.pdf` in `wavin_sentio_connect`) describes the Location
+block and the DHW 201 block for the older Calefa controller; the Calefa II answers the same
+addresses for most of them, and uses its own layout everywhere else.
+
+## Levels
+
+| Level | Meaning |
+|---|---|
+| Verified | Read on a Calefa II, and the meaning checked against the unit (its display, a draw of hot water, a change of a setting). |
+| Measured | Read on a Calefa II; the meaning comes from the Sentio manual or a report, and is not yet checked against the unit. |
+| Reported | Reported online by an owner of a Calefa II DHW-212 V ITC on firmware 2.12, read over the RS-485 port; not read by us. |
+| Test | A guess. |
+
+## The units this is based on
+
+- Calefa II DH unit V 40-40 H ITC (DHW-212 V ITC), read over its LAN port on firmware 2.6 and,
+  the same evening, 2.12 (2026-12-19).
+- A Calefa II DHW-212 V ITC on firmware 2.12, read over its RS-485 port by its owner.
+
+## Connection
+
+| What | Value | Level |
+|---|---|---|
+| LAN | Modbus TCP server once the unit has a network cable in the LAN port under its display (DHCP). | Verified |
+| TCP port | Not 502. One unit's own port, in 10000-19999, found by scanning; it stayed the same across a firmware update and the restart it caused. Whether it is the same after a power cut, or how it is derived, is not known. | Verified (one unit) |
+| Unit id | 1 | Verified |
+| RS-485 | Port RJ-M on the controller board is a Modbus RTU server, 9600 8N1, address 1 (19200 is also offered in the menu). RS-485 on pins 4 (B) and 5 (A), ground on 8. Port RJ-B is the internal bus at 57600 bps and must not be used. Some RJ pins carry 24 V. | Reported |
+| Function codes | FC02, FC03 and FC04 read; FC06 writes a single register (the display follows at once). FC01 is not supported. | FC02-04 Verified, FC06 and FC01 Reported |
+| Addresses | The raw 0-based PDU address is the number in this document and in the Sentio manual: no -1 offset. | Verified |
+| Invalid address | A read that touches one address the unit does not have fails as a whole with exception 2. Read only inside the valid ranges. | Verified |
+| Temperatures | Signed 16-bit, x 0.01 °C. `32767` means not available (no sensor, or no value yet). | Verified |
+| Speed | A full poll of about 1200 values takes 4.5 s over RS-485 at 9600 bps. | Reported |
+
+## Valid ranges
+
+Found by reading each address alone. Ranges not listed were not scanned (see "Not yet known").
+
+| Table | Firmware 2.6 | Firmware 2.12 |
+|---|---|---|
+| Input (FC04) | 1-2, 10-24, 6502-6515, 7301-7309, 7501-7511, 7701-7707, 10001-10011, 10017-10019 | 1-2, 10-27, 6502-6515, 7301-7310, 7501-7511, 7701-7724, 12801-12807 (10001-10011 read; the rest of 10000+ not scanned) |
+| Holding (FC03) | 3-33, 35-42, 50, 6501-6519, 6521-6536, 7301-7304, 7501-7525, 7701-7725, 10001-10019 | 3-43, 50, 6501-6519, 6521-6538, 7301-7306, 7501-7525, 7701-7724 |
+| Discrete (FC02) | 1-5, 7701-7706 read as blocks | 1-5, 6503-6517, 7301-7302, 7304-7310, 7501-7512, 7701-7706 read as blocks |
+
+Reported for 2.12 besides: input 10017-10728, 12901-12904 ... 12961-12964 (step 10); holding
+10001-10041, 10046, 10050-10061, 10063-10190.
+
+## Identity and system (Location block)
+
+| Address | Meaning | Value read | Level |
+|---|---|---|---|
+| IR 1 / 2 | Address space major / minor version | 1 / 1 (the Sentio manual says 3 / 1 for a CCU-208) | Measured |
+| IR 10 | Device type. The manual lists 1 CCU-208 and 2 DHW-201 (Calefa); the Calefa II reports 3. | 3 | Verified |
+| IR 11 | Hardware version | 8 | Measured |
+| IR 12 / 13 | Software version major / minor | 2 / 6, then 2 / 12 after the update; matches the firmware sticker and the release | Verified |
+| IR 14 | Serial number prefix | 1530 | Verified |
+| IR 15-16 | Serial number, uint32 | (not written down) | Measured |
+| IR 19 | A temperature, about 32-42 °C; board or internal | 42.00 (2.6), 40.20 (2.12) | Test |
+| IR 20 / 21 / 22 | Outdoor temperature: actual / filtered / averaged (from the wireless outdoor sensor). The manual's IR 20 is Heating/Cooling mode: the Calefa differs. | 4.64 / 4.48 / 4.56 °C on 2.6; `32767` / 0 / 0 right after the update to 2.12, while the unit updated its peripherals | Measured; Reported |
+| IR 24 | 3600 | 3600 | Test (time zone offset?) |
+| IR 27 | Uptime, s, updated every 60 s | 120 right after the update | Reported; consistent |
+| DI 1 / 2 | Aggregated warning / error for the whole unit | DI 1 on right after the update, off before | Measured |
+| HR 3 | Modbus slave address | 1 | Verified |
+| HR 4-5 | Baud rate, uint32 | 19200 | Measured |
+| HR 6 | Modbus mode (manual: 0 disabled, 1 read only, 2 read/write, 3 write with password) | 2 | Measured |
+| HR 7 / 8 | Parity (0 none) / stop bits | 0 / 2 | Measured (2 is not in the manual's list) |
+| HR 10-25 | Location name, 2 characters per register, big-endian | "Location" | Verified |
+| HR 26 / 27 | Standby / Vacation | 0 / 0 | Measured |
+| HR 28-29 | Clock, uint32 epoch in local time, not UTC | | Reported |
+| HR 32 | Time zone offset, s | 3600 | Reported; consistent |
+
+## Hot water (DHW block, 65xx)
+
+These follow the Sentio manual's DHW 201 block unless noted.
+
+| Address | Meaning | Value read | Level |
+|---|---|---|---|
+| IR 6502 | State. Manual: 1 idle, 2 heating (tapping), 3 bypass, 4 blocked. Reported on the Calefa II: 2 idle, 1 tapping. | 0 | Measured; Reported meaning differs from the manual |
+| IR 6503 | Blocking source | 0 | Measured |
+| IR 6504 | Circulation state: 0 none, 1 idle, 2 on | 0 | Measured |
+| IR 6505 | Hot water outlet temperature (T4) | 33.70-33.80 °C idle | Measured; Reported |
+| IR 6506 | District heating supply temperature (T5) | 57.20 °C | Measured; Reported |
+| IR 6507 | Hot water exchanger primary return (T6) | 34.00 °C | Measured; Reported |
+| IR 6508 | Manual: pressure of the secondary system | 90 | Test (the reported heating pressure is IR 7310) |
+| IR 6509 | Cold water temperature (T3); warms up inside the unit when no water runs | 38.50 °C idle | Measured; Reported |
+| IR 6510 | Cold water flow, l/h (about 405 while a tap runs, 0 otherwise) | 0 | Measured; Reported |
+| IR 6511 | Hot water valve position, x 0.01 % | 0 | Reported |
+| IR 6512 | Manual: boost pump state | 3 | Measured (3 is not in the manual's list) |
+| IR 6513 | Regulator phase (4 idle, 2 then 3 while tapping) | 0 | Reported |
+| IR 6514 | Constant | 1050 (another unit: 830) | Test |
+| DI 6503-6513 | Manual: low energy, temp high, motor, DHI/DHO/DHW/DCW sensor failures, pressure high/low/critical, flow sensor failure | all off | Measured |
+| HR 6501-6516 | Name | | Reported |
+| HR 6517 | Mode: 0 schedule, 1 adaptive schedule, 2 eco, 3 comfort | 2 | Measured |
+| HR 6518 | Display access level (16 user, 32 installer) | 32 | Measured |
+| HR 6519 | Block request (blocks heating and bypass) | 0 | Measured |
+| HR 6521 | Hot water setpoint; FC06 write tested by the reporter | 53.00 °C | Measured; Reported |
+| HR 6522 | Bypass temperature | 40.00 °C | Measured |
+| HR 6523 | Circulation pump present | 0 | Measured |
+| HR 6524 | Circulation inlet temperature | 45.00 °C | Measured |
+| HR 6525 / 6526 | Exclude from vacation / standby | 1 / 1 | Measured |
+| HR 6527 | Boost pump mode | 1 | Measured |
+| HR 6528-6538 | Not in the manual (6529: hot water valve target position, x 0.01 %) | 6530 = 88, 6532 = 500, 6534 = 3000, 6535 = 6000, 6536 = 300 | Reported / Test |
+
+## Room settings (75xx)
+
+| Address | Meaning | Value read | Level |
+|---|---|---|---|
+| HR 7501 | Selected room setpoint; FC06 write tested by the reporter | 23.00 | Reported |
+| HR 7502 / 7503 / 7504 | Presets eco / comfort / extra comfort | 18.00 / 23.00 / 24.50 | Reported |
+| IR 7510 / 7511 | Active room setpoint | 23.00 / 23.00 | Reported |
+| DI 7501-7512 | Unknown; all on | all on | Test |
+
+## Heating circuit (73xx, 77xx)
+
+This is not the layout of the Sentio manual's ITC or HCC blocks.
+
+| Address | Meaning | Value read | Level |
+|---|---|---|---|
+| IR 7301 | Heating active (1/0) | 1 (2.6), 0 (2.12) | Reported |
+| IR 7304 | Heating valve opening / heat demand, x 0.01 % (same as IR 7706 and HR 7302) | 9522 | Reported |
+| IR 7310 | Heating circuit pressure, x 0.01 bar (matches the display) | 0.60 bar right after the update | Reported |
+| IR 7701 | Heating supply temperature (T2) | 34.20-35.40 °C | Measured; Reported |
+| IR 7702 | Heating exchanger primary return (T1). The radiator / floor return has no sensor. | 26.60-28.50 °C | Measured; Reported |
+| IR 7703 | Heating supply target (heat curve output) | 39.46 °C on 2.6; `32767` right after the update, while the outdoor temperature was missing | Reported |
+| IR 7704 / 7705 | Pump demand / state | 1 / 1 | Test |
+| IR 7706 | Heating valve opening, x 0.01 % | 9527 | Reported |
+| HR 7701 | Heat curve slope, x 0.1; FC06 write tested by the reporter | 6 (0.6) | Reported; matches the factory floor-heating curve |
+| HR 7703 | Second copy of the slope | 10 on 2.6, 6 on 2.12 | Reported |
+| HR 7705 | Heating offset (radiator) | 200 (2.00 °C) | Reported |
+| HR 7706 | Heat curve minimum supply temperature | 31.00 °C on 2.6, 25.00 °C (the factory value) right after the update | Reported |
+| HR 7707 | Heat curve maximum supply temperature | 45.00 °C | Reported |
+| HR 7708 / 7709 | Regulator P gain x 0.1 / I time | 15 / 20 | Reported |
+| HR 7713 | Return limiter mode (2 maximum?) | 2 | Test |
+| HR 7714 / 7715 | Return limiter minimum limit / gain? | 40.00 / 20 | Test |
+| HR 7716 | Return limiter maximum temperature | 39.00 °C | Reported |
+| HR 7717 | Return limiter gain at the maximum, signed x 0.1 | -20 (-2.0) | Reported |
+| HR 7718 | Return limiter priority over supply temperature, 0 off / 1 on | 0 | Reported |
+| DI 7701-7706 | Heating alarms; bit 7703 on right after the update | | Test |
+
+The heating hysteresis and offset in the display change no register.
+
+## Thermistor inputs (128xx)
+
+| Address | Meaning | Value read (2.12) | Level |
+|---|---|---|---|
+| IR 12801 | T1 heating exchanger primary return | 28.40-28.50 °C | Measured; Reported |
+| IR 12802 | T2 heating supply | 35.30-36.30 °C | Measured; Reported |
+| IR 12803 | T3 cold water | 37.60-37.80 °C | Measured; Reported |
+| IR 12804 | T4 hot water outlet | 32.50-37.90 °C | Measured; Reported |
+| IR 12805 | T5 district heating supply | 52.00-56.60 °C | Measured; Reported |
+| IR 12806 | T6 hot water exchanger primary return | 35.10-35.20 °C | Measured; Reported |
+| IR 12807 | T7, not connected | `32767` | Measured |
+| IR 129x1-129x4 | Per sensor x = 0-6: temperature, ADC count (12-bit; lower is hotter; 4090 open), status word, signed offset | | Reported |
+| IR 10001-10006 | The same six temperatures in another order (T1, T2, T3, T4, T5, T6) | | Measured |
+
+## Faults the unit shows
+
+The display's codes (installer guide for the Calefa II V). Which bits carry them over Modbus is
+not known yet; code 29 was the fault that started this library.
+
+| Code | Name | Meaning |
+|---|---|---|
+| 1 | DHW_FAILURE | Hot water temperature sensor |
+| 2 | DCW_FAILURE | Cold water temperature sensor |
+| 3 | DHI_FAILURE | District heating supply sensor |
+| 4 | DHO_FAILURE | District heating return sensor |
+| 5 | FLOW_FAILURE | Flow sensor |
+| 6 | DHW_FAILURE | Hot water stepper motor or valve |
+| 7 | DHW_MOTOR_STUCK | Hot water stepper motor stuck |
+| 21 | HS_FAILURE | Heating supply sensor |
+| 22 | CH_MOTOR_FAILURE | Heating stepper motor |
+| 23 | CH_MOTOR_STUCK | Heating stepper motor stuck |
+| 24 | PUMP_FEEDBACK | Heating pump gives no correct feedback |
+| 25 | PUMP_ERROR | Heating pump reports a fault |
+| 26 | HR_FAILURE | Heating return sensor |
+| 27 | PRESSURE_FAILURE | Pressure sensor |
+| 28 | OUT_FAILURE | Outdoor temperature sensor |
+| 29 | HS_TOO_HIGH_HTCO | Heating supply too high; the high-temperature cut-off has tripped |
+
+The guide lists more codes (8-20: frost protection, low energy and others); read them from the
+guide when mapping.
+
+## Not yet known
+
+- A full scan of every table (0-65535) on firmware 2.12 over TCP, so that no register is
+  missed. Over TCP a scan is fast; over RS-485 it took about 7 minutes per table.
+- Which discrete inputs carry which display fault code, above all code 29 (HTCO). Making a fault
+  happen is not an option; a scan while a fault shows, or Wavin, can tell.
+- Holding 10001-10190 and input 10017-10728: mostly zero, possibly statistics or energy counters.
+- Whether the TCP port is fixed per unit.
+- Writes over TCP: none tested by us.
