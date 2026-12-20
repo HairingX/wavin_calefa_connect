@@ -43,7 +43,7 @@ out.
 | TCP port | Not 502. One unit's own port, in 10000-19999, found by scanning: 1 followed by the last four digits of its serial number (IR 15-16). It stayed the same across a firmware update and the restart it caused. Whether every unit follows the serial number, and whether the port is the same after a power cut, is not known. | Verified (one unit) |
 | Unit id | 1 | Verified |
 | RS-485 | Port RJ-M on the controller board is a Modbus RTU server, 9600 8N1, address 1 (19200 is also offered in the menu). RS-485 on pins 4 (B) and 5 (A), ground on 8. Port RJ-B is the internal bus at 57600 bps and must not be used. Some RJ pins carry 24 V. | Reported |
-| Function codes | FC02, FC03 and FC04 read; FC06 writes a single register (the display follows at once). FC01 is not supported. | FC02-04 Verified, FC06 and FC01 Reported |
+| Function codes | FC02, FC03 and FC04 read; FC06 writes a single register (the display follows at once). FC01 is not supported. | FC02-04 Verified; FC06 Verified over TCP for HR 7501, the display following it Reported; FC01 Reported |
 | Addresses | The raw 0-based PDU address is the number in this document and in the Sentio manual: no -1 offset. | Verified |
 | Invalid address | A read that touches one address the unit does not have fails as a whole with exception 2. Read only inside the valid ranges. | Verified |
 | Temperatures | Signed 16-bit, x 0.01 °C. `32767` means not available (no sensor, or no value yet). | Verified |
@@ -126,7 +126,7 @@ These follow the Sentio manual's DHW 201 block unless noted.
 
 | Address | Meaning | Value read | Level |
 |---|---|---|---|
-| HR 7501 | Selected room setpoint; FC06 write tested by the reporter | 23.00 | Reported |
+| HR 7501 | Selected room setpoint. FC06 write tested by the reporter, and by us over TCP: 22.00 showed in IR 7510 within a second and lowered the heating inlet target (IR 7703) from 36.99 to 35.79 °C; 23.00 put both back | 23.00 | Reported; write tested over TCP |
 | HR 7502 / 7503 / 7504 | Presets eco / comfort / extra comfort | 18.00 / 23.00 / 24.50 | Reported |
 | IR 7510 / 7511 | Active room setpoint | 23.00 / 23.00 | Reported |
 | DI 7501-7512 | Unknown; all on | all on | Test |
@@ -323,4 +323,7 @@ guide when mapping.
 - What the discrete inputs 7304, 7308 and 7501-7512 mean: they are on, with no fault shown.
 - Holding 10001-10190 and input 10017-10728: mostly zero, possibly statistics or energy counters.
 - Whether the TCP port is fixed per unit.
-- Writes over TCP: none tested by us.
+- Writes over TCP: the room setpoint (HR 7501) is tested; the heat curve slope (HR 7701) is not.
+- Which discrete input carries the display's warning [45], pressure critically low. It shows while the
+  heating pressure (IR 7310) reads 0.7 bar and clears at 0.8 bar; DI 1 is on meanwhile, and DI 6503-6517
+  and 7701-7706 stay off.
