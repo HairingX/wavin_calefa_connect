@@ -1,7 +1,10 @@
 """Using a Calefa: creating a client, and what a consumer reads of the unit itself."""
 from __future__ import annotations
 
-from modbus_event_connect import CircuitBreaker, Client, Clock, Exponential, Key, Level, Retry
+import asyncio
+from collections.abc import Callable, Iterable
+
+from modbus_event_connect import CircuitBreaker, Client, ClientError, Clock, Exponential, Key, Level, Retry
 from modbus_event_connect.modbus import ModbusConnection, ModbusDevice, ModbusTcpConnection
 
 from ._model import CALEFA, FIRMWARE_RANGES, PointKey
@@ -17,6 +20,15 @@ _RECONNECT = CircuitBreaker(
     retry=Retry(Exponential(2.0, factor=2.0, max=10.0), None),  # guess
 )
 _OFFLINE_AFTER_INTERVALS = 3  # guess: 30 s at FAST
+
+PORTS = range(10000, 20000)
+"""The ports a Calefa II has been found to serve Modbus TCP on."""
+WAVIN_SERIAL_NUMBER_PREFIX = 1530
+"""The serial number prefix a Wavin unit reports."""
+
+_PROBE_CONNECT_TIMEOUT = 1.0  # guess: a unit on the local network accepts or refuses at once
+_PROBE_TIMEOUT = 10.0  # guess: connecting and reading what is read once
+_PROBES_AT_ONCE = 32  # guess
 
 
 def create_client(*, host: str, port: int, unit_id: int = DEFAULT_UNIT_ID, level: Level = Level.DOCUMENTED,
@@ -52,6 +64,57 @@ def _client(connection: ModbusConnection, unit_id: int, *, owns_connection: bool
                           timeout_margin=_TIMEOUT_MARGIN, owns_connection=owns_connection, clock=clock)
     return Client(device, CALEFA, offline_after_intervals=_OFFLINE_AFTER_INTERVALS, level=level,
                   read_only=read_only, clock=clock)
+
+
+def port_from_serial_number(number: int) -> int:
+    """The port a unit with serial number `number` is expected to serve Modbus TCP on: 1 followed
+    by the number's last four digits, as the unit this is known from does."""
+    return PORTS.start + number % 10000
+
+
+async def find_port(host: str, *, unit_id: int = DEFAULT_UNIT_ID, ports: Iterable[int] = PORTS,
+                    connection: Callable[[str, int], ModbusConnection] | None = None) -> int | None:
+    """The lowest of `ports` on which a Wavin unit answers at `host`, or None if it answers on none.
+
+    Several ports are tried at once. On each that accepts a connection the unit's identity is
+    read, read-only; nothing is written.
+
+    Args:
+        connection: makes the connection to a port; a TCP connection by default.
+    """
+    make = connection or _probe_connection
+    untried = iter(ports)
+    found: list[int] = []
+
+    async def probe() -> None:
+        # Each probe takes the next port untried, so the ports are shared without a lock.
+        for port in untried:
+            if found:
+                return
+            if await _answers_as_wavin(make(host, port), unit_id):
+                found.append(port)
+
+    async with asyncio.TaskGroup() as probes:
+        for _ in range(_PROBES_AT_ONCE):
+            probes.create_task(probe())
+    return min(found, default=None)
+
+
+def _probe_connection(host: str, port: int) -> ModbusConnection:
+    return ModbusTcpConnection(host, port, connect_timeout=_PROBE_CONNECT_TIMEOUT, frame_gap=_FRAME_GAP)
+
+
+async def _answers_as_wavin(connection: ModbusConnection, unit_id: int) -> bool:
+    client = _client(connection, unit_id, owns_connection=True, level=Level.DOCUMENTED, read_only=True,
+                     clock=None)
+    try:
+        async with asyncio.timeout(_PROBE_TIMEOUT):
+            await client.connect()
+        return _value(client, PointKey.SERIAL_NUMBER_PREFIX) == WAVIN_SERIAL_NUMBER_PREFIX
+    except (ClientError, TimeoutError):
+        return False
+    finally:
+        await client.disconnect()
 
 
 def firmware_version(client: Client) -> str | None:

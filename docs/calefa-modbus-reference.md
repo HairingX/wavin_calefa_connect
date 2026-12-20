@@ -40,7 +40,7 @@ out.
 | What | Value | Level |
 |---|---|---|
 | LAN | Modbus TCP server once the unit has a network cable in the LAN port under its display (DHCP). | Verified |
-| TCP port | Not 502. One unit's own port, in 10000-19999, found by scanning; it stayed the same across a firmware update and the restart it caused. Whether it is the same after a power cut, or how it is derived, is not known. | Verified (one unit) |
+| TCP port | Not 502. One unit's own port, in 10000-19999, found by scanning: 1 followed by the last four digits of its serial number (IR 15-16). It stayed the same across a firmware update and the restart it caused. Whether every unit follows the serial number, and whether the port is the same after a power cut, is not known. | Verified (one unit) |
 | Unit id | 1 | Verified |
 | RS-485 | Port RJ-M on the controller board is a Modbus RTU server, 9600 8N1, address 1 (19200 is also offered in the menu). RS-485 on pins 4 (B) and 5 (A), ground on 8. Port RJ-B is the internal bus at 57600 bps and must not be used. Some RJ pins carry 24 V. | Reported |
 | Function codes | FC02, FC03 and FC04 read; FC06 writes a single register (the display follows at once). FC01 is not supported. | FC02-04 Verified, FC06 and FC01 Reported |
