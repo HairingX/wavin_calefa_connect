@@ -167,6 +167,29 @@ def test_a_change_of_the_alarm_summary_reads_the_alarms() -> None:
     assert points[PointKey.DHW_FLOW_SENSOR_FAILURE].labels["kind"] == "alarm"
 
 
+def test_every_alarm_bit_whose_meaning_is_known_is_read() -> None:
+    alarms = {point.read.address for point in POINTS
+              if isinstance(point.read, DiscreteInput) and point.labels.get("kind") == "alarm"}
+    assert alarms == {*range(6503, 6518), *range(7701, 7707)}
+
+
+@pytest.mark.parametrize(("firmware", "address", "key"), [
+    ((2, 12), 6513, PointKey.DHW_NO_SECONDARY_PRESSURE),
+    ((2, 12), 6515, PointKey.DHW_FLOW_SENSOR_FAILURE),
+    ((2, 12), 6517, PointKey.DHW_MOTOR_STUCK),
+    ((2, 12), 7703, PointKey.OUTDOOR_SENSOR_FAILURE),
+    ((2, 12), 7705, PointKey.HEATING_HIGH_TEMP_CUTOFF),
+    ((2, 6), 7703, PointKey.OUTDOOR_SENSOR_FAILURE),
+])
+def test_an_alarm_bit_reads_as_its_own_fault_and_no_other(firmware: tuple[int, int], address: int,
+                                                          key: Key[bool]) -> None:
+    unit = simulated_unit(firmware)
+    unit.discrete_inputs[address] = 1
+    client, _ = _connected(unit)
+    alarms = {point.key for point in POINTS if point.labels.get("kind") == "alarm" and point.key in client.points}
+    assert {alarm for alarm in alarms if _value(client, alarm)} == {key}
+
+
 def test_a_new_room_temperature_rereads_the_target_the_heating_aims_for() -> None:
     points = resolve(CALEFA, {}, Level.DOCUMENTED).points
     assert points[PointKey.ROOM_TEMP_SET].on_write == Refresh(Labels(group=ROOM_TARGET))

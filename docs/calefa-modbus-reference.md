@@ -109,7 +109,7 @@ These follow the Sentio manual's DHW 201 block unless noted.
 | IR 6513 | Regulator phase (4 idle, 2 then 3 while tapping) | 0 | Reported |
 | IR 6514 | Constant | 1050 (another unit: 830) | Test |
 | DI 6503-6512 | Manual: low energy, temp high, motor failure, DHI/DHO/DHW/DCW sensor failures, pressure high/low/critical low | all off | Measured |
-| DI 6513-6517 | No secondary pressure, pressure sensor failure, flow sensor failure, DHI frost protection, DHW motor stuck (the manual has flow sensor failure at 6513) | all off | Reported |
+| DI 6513-6517 | Reported on the Calefa II: no secondary pressure, pressure sensor failure, flow sensor failure, DHI frost protection, DHW motor stuck. The manual has flow sensor failure at 6513 and nothing after it. | all off | Measured |
 | HR 6501-6516 | Name | | Reported |
 | HR 6517 | Mode: 0 schedule, 1 adaptive schedule, 2 eco, 3 comfort | 2 | Measured |
 | HR 6518 | Display access level (16 user, 32 installer) | 32 | Measured |
@@ -156,12 +156,12 @@ This is not the layout of the Sentio manual's ITC or HCC blocks.
 | HR 7716 | Return limiter maximum temperature | 39.00 °C | Reported |
 | HR 7717 | Return limiter gain at the maximum, signed x 0.1 | -20 (-2.0) | Reported |
 | HR 7718 | Return limiter priority over inlet temperature, 0 off / 1 on | 0 | Reported |
-| DI 7701 | Heating inlet sensor failure (HS) | off | Reported |
-| DI 7702 | Heating return sensor failure (HR) | off | Reported |
+| DI 7701 | Heating inlet sensor failure (HS) | off | Measured |
+| DI 7702 | Heating exchanger primary return sensor failure (HR, T1) | off | Measured |
 | DI 7703 | Outdoor sensor failure | on right after the update, while the outdoor temperature was missing; off once it was back | Measured |
-| DI 7704 | Heating motor failure | off | Reported |
-| DI 7705 | High-temperature cut-off (HTCO), the display's code 29 | off | Reported |
-| DI 7706 | Heating inlet frost protection | off | Reported |
+| DI 7704 | Heating motor failure | off | Measured |
+| DI 7705 | High-temperature cut-off (HTCO), the display's code 29 | off | Measured |
+| DI 7706 | Heating inlet frost protection | off | Measured |
 | HR 7702 | Heat curve type | 2 | Reported |
 
 The heating hysteresis and offset in the display change no register.
@@ -243,7 +243,11 @@ read only, as no range is known for it.
 | `dhw_pressure_high` | DI 6510 | Measured |  |
 | `dhw_pressure_low` | DI 6511 | Measured |  |
 | `dhw_pressure_critical_low` | DI 6512 | Measured |  |
-| `dhw_flow_sensor_failure` | DI 6513 | Measured |  |
+| `dhw_no_secondary_pressure` | DI 6513 | Measured |  |
+| `dhw_pressure_sensor_failure` | DI 6514 | Measured |  |
+| `dhw_flow_sensor_failure` | DI 6515 | Measured |  |
+| `dhw_source_inlet_frost_protection` | DI 6516 | Measured |  |
+| `dhw_motor_stuck` | DI 6517 | Measured |  |
 | `room_temp_set` | HR 7501 | Reported | 10-30 °C |
 | `room_temp_eco` | HR 7502 | Reported |  |
 | `room_temp_comfort` | HR 7503 | Reported |  |
@@ -268,6 +272,12 @@ read only, as no range is known for it.
 | `return_limiter_max_temp` | HR 7716 | Reported |  |
 | `return_limiter_max_gain` | HR 7717 | Reported |  |
 | `return_limiter_priority` | HR 7718 | Reported |  |
+| `heating_inlet_sensor_failure` | DI 7701 | Measured |  |
+| `heating_exchanger_primary_return_sensor_failure` | DI 7702 | Measured |  |
+| `outdoor_sensor_failure` | DI 7703 | Measured |  |
+| `heating_motor_failure` | DI 7704 | Measured |  |
+| `heating_high_temp_cutoff` | DI 7705 | Measured |  |
+| `heating_inlet_frost_protection` | DI 7706 | Measured |  |
 | `thermistor_t1_temp` | IR 12801 | Measured |  |
 | `thermistor_t2_temp` | IR 12802 | Measured |  |
 | `thermistor_t3_temp` | IR 12803 | Measured |  |
@@ -278,8 +288,10 @@ read only, as no range is known for it.
 
 ## Faults the unit shows
 
-The display's codes (installer guide for the Calefa II V). Code 29 is reported on DI 7705 and code
-28 on DI 7703 (measured); the bits of the other codes are not known yet.
+The display's codes (installer guide for the Calefa II V). Code 28 is on DI 7703 (measured) and
+code 29 on DI 7705 (reported). The other alarm bits the library reads, DI 6503-6517 and 7701-7706,
+have their names from the Sentio manual and the report; which bit raises which code has not been
+seen on a unit yet.
 
 | Code | Name | Meaning |
 |---|---|---|
@@ -308,6 +320,7 @@ guide when mapping.
 - Which discrete inputs carry the display's other fault codes. Making a fault happen is not an
   option; a scan while a fault shows, or Wavin, can tell. Code 29 on DI 7705 is reported, not yet
   seen by us.
+- What the discrete inputs 7304, 7308 and 7501-7512 mean: they are on, with no fault shown.
 - Holding 10001-10190 and input 10017-10728: mostly zero, possibly statistics or energy counters.
 - Whether the TCP port is fixed per unit.
 - Writes over TCP: none tested by us.
