@@ -1,5 +1,6 @@
 """Finding the port a unit serves Modbus TCP on, against simulated units behind simulated links."""
 import asyncio
+import logging
 from collections.abc import Callable, Mapping
 
 import pytest
@@ -103,6 +104,25 @@ async def test_a_port_that_accepts_but_never_answers_is_given_up(monkeypatch: py
 
 async def test_a_port_nothing_listens_on_is_refused_over_tcp() -> None:
     assert await find_port("127.0.0.1", ports=[1]) is None
+
+
+async def test_a_refused_port_logs_no_warning(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.WARNING)
+    assert await find_port("127.0.0.1", ports=[1]) is None
+    assert [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING] == []
+
+
+async def test_a_port_that_accepts_but_is_no_modbus_device_is_passed_over_over_tcp(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("wavin_calefa_connect._calefa._PROBE_TIMEOUT", 0.5)
+
+    async def hang_up(_: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        writer.close()
+
+    server = await asyncio.start_server(hang_up, "127.0.0.1", 0)
+    async with server:
+        port: int = server.sockets[0].getsockname()[1]
+        assert await asyncio.wait_for(find_port("127.0.0.1", ports=[port]), timeout=5.0) is None
 
 
 def test_the_expected_port_is_1_followed_by_the_serial_numbers_last_four_digits() -> None:

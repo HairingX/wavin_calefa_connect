@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Callable, Iterable
 
 from modbus_event_connect import CircuitBreaker, Client, ClientError, Clock, Exponential, Key, Level, Retry
@@ -77,7 +78,8 @@ async def find_port(host: str, *, unit_id: int = DEFAULT_UNIT_ID, ports: Iterabl
     """The lowest of `ports` on which a Wavin unit answers at `host`, or None if it answers on none.
 
     Several ports are tried at once. On each that accepts a connection the unit's identity is
-    read, read-only; nothing is written.
+    read, read-only; nothing is written. A port that refuses or ignores the connection is passed
+    over without a log entry.
 
     Args:
         connection: makes the connection to a port; a TCP connection by default.
@@ -91,6 +93,8 @@ async def find_port(host: str, *, unit_id: int = DEFAULT_UNIT_ID, ports: Iterabl
         for port in untried:
             if found:
                 return
+            if connection is None and not await _accepts_tcp(host, port):
+                continue
             if await _answers_as_wavin(make(host, port), unit_id):
                 found.append(port)
 
@@ -98,6 +102,20 @@ async def find_port(host: str, *, unit_id: int = DEFAULT_UNIT_ID, ports: Iterabl
         for _ in range(_PROBES_AT_ONCE):
             probes.create_task(probe())
     return min(found, default=None)
+
+
+async def _accepts_tcp(host: str, port: int) -> bool:
+    # pymodbus logs a warning for every connection refused, and nearly every port of the search
+    # refuses: only a port that accepts is handed to it.
+    try:
+        async with asyncio.timeout(_PROBE_CONNECT_TIMEOUT):
+            _, writer = await asyncio.open_connection(host, port)
+    except (OSError, TimeoutError):
+        return False
+    writer.close()
+    with contextlib.suppress(OSError):
+        await writer.wait_closed()
+    return True
 
 
 def _probe_connection(host: str, port: int) -> ModbusConnection:
