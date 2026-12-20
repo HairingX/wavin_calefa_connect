@@ -4,21 +4,21 @@ DI,2,0,"Aggregated error, whole unit",bit,Measured
 DI,3,0,,,
 DI,4,0,,,
 DI,5,0,,,
-DI,6503,0,Warning low energy,bit,Reported
-DI,6504,0,Error DHW temperature high,bit,Reported
-DI,6505,0,DHW motor failure,bit,Reported
-DI,6506,0,DHI sensor failure (district inlet),bit,Reported
-DI,6507,0,DHO sensor failure (district return),bit,Reported
-DI,6508,0,DHW sensor failure,bit,Reported
-DI,6509,0,DCW sensor failure,bit,Reported
-DI,6510,0,Warning pressure high,bit,Reported
-DI,6511,0,Warning pressure low,bit,Reported
-DI,6512,0,Error pressure critical low,bit,Reported
-DI,6513,0,No secondary pressure (manual: flow sensor failure),bit,Reported
-DI,6514,0,Pressure sensor failure,bit,Reported
-DI,6515,0,Flow sensor failure,bit,Reported
-DI,6516,0,DHI frost protection,bit,Reported
-DI,6517,0,DHW motor stuck,bit,Reported
+DI,6503,0,Warning low energy,bit,Measured
+DI,6504,0,Error DHW temperature high,bit,Measured
+DI,6505,0,DHW motor failure,bit,Measured
+DI,6506,0,DHI sensor failure (district inlet),bit,Measured
+DI,6507,0,DHO sensor failure (district return),bit,Measured
+DI,6508,0,DHW sensor failure,bit,Measured
+DI,6509,0,DCW sensor failure,bit,Measured
+DI,6510,0,Warning pressure high,bit,Measured
+DI,6511,0,Warning pressure low,bit,Measured
+DI,6512,0,Error pressure critical low,bit,Measured
+DI,6513,0,No secondary pressure (manual: flow sensor failure),bit,Measured
+DI,6514,0,Pressure sensor failure,bit,Measured
+DI,6515,0,Flow sensor failure,bit,Measured
+DI,6516,0,DHI frost protection,bit,Measured
+DI,6517,0,DHW motor stuck,bit,Measured
 DI,7301,0,,,
 DI,7302,0,,,
 DI,7304,1,,,
@@ -40,12 +40,12 @@ DI,7509,1,,,
 DI,7510,1,,,
 DI,7511,1,,,
 DI,7512,1,,,
-DI,7701,0,HS sensor failure (heating inlet),bit,Reported
-DI,7702,0,HR sensor failure (heating return),bit,Reported
+DI,7701,0,HS sensor failure (heating inlet),bit,Measured
+DI,7702,0,HR sensor failure (heating exchanger primary return, T1),bit,Measured
 DI,7703,0,"Outdoor sensor failure (on with outdoor temperature missing, 2026-12-19)",bit,Measured
-DI,7704,0,Heating motor failure,bit,Reported
-DI,7705,0,HTCO error: high temperature cut-off (display code 29),bit,Reported
-DI,7706,0,HS frost protection,bit,Reported
+DI,7704,0,Heating motor failure,bit,Measured
+DI,7705,0,HTCO error: high temperature cut-off (display code 29),bit,Measured
+DI,7706,0,HS frost protection,bit,Measured
 HR,3,1,Modbus slave address,u16,Verified
 HR,4,0,Baud rate high word (u32 with HR 5),u32,Measured
 HR,5,19200,Baud rate low word,u32,Measured

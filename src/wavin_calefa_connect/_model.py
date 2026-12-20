@@ -186,7 +186,11 @@ class PointKey:
     DHW_PRESSURE_HIGH = Key("dhw_pressure_high", bool)
     DHW_PRESSURE_LOW = Key("dhw_pressure_low", bool)
     DHW_PRESSURE_CRITICAL_LOW = Key("dhw_pressure_critical_low", bool)
+    DHW_NO_SECONDARY_PRESSURE = Key("dhw_no_secondary_pressure", bool)
+    DHW_PRESSURE_SENSOR_FAILURE = Key("dhw_pressure_sensor_failure", bool)
     DHW_FLOW_SENSOR_FAILURE = Key("dhw_flow_sensor_failure", bool)
+    DHW_SOURCE_INLET_FROST_PROTECTION = Key("dhw_source_inlet_frost_protection", bool)
+    DHW_MOTOR_STUCK = Key("dhw_motor_stuck", bool)
 
     # The room temperature the heating aims for.
     ROOM_TEMP_SET = Key("room_temp_set", float)
@@ -219,6 +223,15 @@ class PointKey:
     RETURN_LIMITER_MAX_GAIN = Key("return_limiter_max_gain", float)
     RETURN_LIMITER_PRIORITY = Key("return_limiter_priority", bool)
     """Whether the return limit goes before the inlet temperature."""
+    HEATING_INLET_SENSOR_FAILURE = Key("heating_inlet_sensor_failure", bool)
+    """The sensor of the water sent to the heating (T2)."""
+    HEATING_EXCHANGER_PRIMARY_RETURN_SENSOR_FAILURE = Key("heating_exchanger_primary_return_sensor_failure", bool)
+    """The sensor of the heating exchanger's district heating return (T1)."""
+    OUTDOOR_SENSOR_FAILURE = Key("outdoor_sensor_failure", bool)
+    HEATING_MOTOR_FAILURE = Key("heating_motor_failure", bool)
+    HEATING_HIGH_TEMP_CUTOFF = Key("heating_high_temp_cutoff", bool)
+    """The high-temperature cut-off has tripped: the water sent to the heating got too hot."""
+    HEATING_INLET_FROST_PROTECTION = Key("heating_inlet_frost_protection", bool)
 
     # The thermistor inputs, as the controller board numbers them.
     THERMISTOR_T1_TEMP = Key("thermistor_t1_temp", float)
@@ -361,7 +374,9 @@ DHW: list[Point[Any]] = [
         PointKey.DHW_LOW_ENERGY, PointKey.DHW_TEMP_HIGH, PointKey.DHW_MOTOR_FAILURE,
         PointKey.DHW_SOURCE_INLET_SENSOR_FAILURE, PointKey.DHW_SOURCE_RETURN_SENSOR_FAILURE,
         PointKey.DHW_SENSOR_FAILURE, PointKey.DHW_COLD_WATER_SENSOR_FAILURE, PointKey.DHW_PRESSURE_HIGH,
-        PointKey.DHW_PRESSURE_LOW, PointKey.DHW_PRESSURE_CRITICAL_LOW, PointKey.DHW_FLOW_SENSOR_FAILURE,
+        PointKey.DHW_PRESSURE_LOW, PointKey.DHW_PRESSURE_CRITICAL_LOW, PointKey.DHW_NO_SECONDARY_PRESSURE,
+        PointKey.DHW_PRESSURE_SENSOR_FAILURE, PointKey.DHW_FLOW_SENSOR_FAILURE,
+        PointKey.DHW_SOURCE_INLET_FROST_PROTECTION, PointKey.DHW_MOTOR_STUCK,
     ), start=6503)),
 ]
 
@@ -411,6 +426,11 @@ HEATING: list[Point[Any]] = [
                 certainty=_REPORTED),
     _tenths(PointKey.RETURN_LIMITER_MAX_GAIN, HoldingRegister(7717), certainty=_REPORTED),
     _flag(PointKey.RETURN_LIMITER_PRIORITY, HoldingRegister(7718), poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    *(_alarm(key, DiscreteInput(address)) for address, key in enumerate((
+        PointKey.HEATING_INLET_SENSOR_FAILURE, PointKey.HEATING_EXCHANGER_PRIMARY_RETURN_SENSOR_FAILURE,
+        PointKey.OUTDOOR_SENSOR_FAILURE, PointKey.HEATING_MOTOR_FAILURE, PointKey.HEATING_HIGH_TEMP_CUTOFF,
+        PointKey.HEATING_INLET_FROST_PROTECTION,
+    ), start=7701)),
 ]
 
 THERMISTORS: list[Point[Any]] = [
