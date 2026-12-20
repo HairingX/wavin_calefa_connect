@@ -12,6 +12,11 @@ reads: [the Modbus reference](https://github.com/HairingX/wavin_calefa_connect/b
 Put a network cable in the LAN port under the Calefa's display. The unit then serves Modbus TCP,
 unit id 1, on a port of its own (not 502). Give the unit a fixed address in your router.
 
+The port is not published. On the unit read so far it is 1 followed by the last four digits of
+its serial number, such as 15678 for serial number 12345678: `port_from_serial_number(number)`.
+`await find_port(host)` tries every port from 10000 to 19999 and gives the lowest on which a Wavin
+unit answers, or None; it only reads the unit's identity.
+
 ## Use
 
 ```python

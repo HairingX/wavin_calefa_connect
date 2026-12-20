@@ -52,10 +52,14 @@ from modbus_event_connect.modbus import ModbusConnection, ModbusModel, ModbusTcp
 
 from ._calefa import (
     DEFAULT_UNIT_ID,
+    PORTS,
+    WAVIN_SERIAL_NUMBER_PREFIX,
     create_client,
     create_client_on,
+    find_port,
     firmware_known,
     firmware_version,
+    port_from_serial_number,
     serial_number,
 )
 from ._model import (
@@ -121,10 +125,14 @@ __all__ = [
     "ModbusModel",
     "ModbusTcpConnection",
     "DEFAULT_UNIT_ID",
+    "PORTS",
+    "WAVIN_SERIAL_NUMBER_PREFIX",
     "create_client",
     "create_client_on",
+    "find_port",
     "firmware_known",
     "firmware_version",
+    "port_from_serial_number",
     "serial_number",
     "ALARM",
     "CALEFA",
