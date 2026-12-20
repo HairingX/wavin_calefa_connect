@@ -7,7 +7,7 @@ DI,5,0,,,
 DI,6503,0,Warning low energy,bit,Reported
 DI,6504,0,Error DHW temperature high,bit,Reported
 DI,6505,0,DHW motor failure,bit,Reported
-DI,6506,0,DHI sensor failure (district supply),bit,Reported
+DI,6506,0,DHI sensor failure (district inlet),bit,Reported
 DI,6507,0,DHO sensor failure (district return),bit,Reported
 DI,6508,0,DHW sensor failure,bit,Reported
 DI,6509,0,DCW sensor failure,bit,Reported
@@ -40,7 +40,7 @@ DI,7509,1,,,
 DI,7510,1,,,
 DI,7511,1,,,
 DI,7512,1,,,
-DI,7701,0,HS sensor failure (heating supply),bit,Reported
+DI,7701,0,HS sensor failure (heating inlet),bit,Reported
 DI,7702,0,HR sensor failure (heating return),bit,Reported
 DI,7703,0,"Outdoor sensor failure (on with outdoor temperature missing, 2026-12-19)",bit,Measured
 DI,7704,0,Heating motor failure,bit,Reported
@@ -161,8 +161,8 @@ HR,7702,2,Heat curve type,u16,Reported
 HR,7703,6,"Heat curve slope, second copy?",s16 x0.1,Test
 HR,7704,10,,,
 HR,7705,200,Heat curve parallel shift / heat offset,s16 x0.01 °C,Reported
-HR,7706,2500,Heat curve minimum supply temperature,s16 x0.01 °C,Reported
-HR,7707,4500,Heat curve maximum supply temperature,s16 x0.01 °C,Reported
+HR,7706,2500,Heat curve minimum inlet temperature,s16 x0.01 °C,Reported
+HR,7707,4500,Heat curve maximum inlet temperature,s16 x0.01 °C,Reported
 HR,7708,15,"Regulator P gain, x0.1",s16 x0.1,Reported
 HR,7709,20,Regulator I time,u16,Reported
 HR,7710,500,,,
@@ -173,7 +173,7 @@ HR,7714,4000,Return limiter minimum limit?,s16 x0.01 °C,Test
 HR,7715,20,"Return limiter gain at minimum?, x0.1",s16 x0.1,Test
 HR,7716,3900,Return limiter maximum temperature,s16 x0.01 °C,Reported
 HR,7717,-20,"Return limiter gain at maximum, signed x0.1",s16 x0.1,Reported
-HR,7718,0,Return limiter priority over supply 0/1,u16,Reported
+HR,7718,0,Return limiter priority over inlet 0/1,u16,Reported
 HR,7719,1,,,
 HR,7720,0,,,
 HR,7721,10,,,
@@ -386,12 +386,12 @@ IR,6502,0,"DHW state (manual: 1 idle 2 heating 3 bypass 4 blocked; reported: 2 i
 IR,6503,0,DHW blocking source,u16,Measured
 IR,6504,0,"Circulation state (0 none, 1 idle, 2 on)",u16,Measured
 IR,6505,4670,Hot water outlet temperature (T4),s16 x0.01 °C,Measured
-IR,6506,4610,District heating supply temperature (T5),s16 x0.01 °C,Measured
-IR,6507,3780,Hot water exchanger primary return (T6),s16 x0.01 °C,Measured
+IR,6506,4610,District heating inlet temperature (T5),s16 x0.01 °C,Measured
+IR,6507,3780,District heating return (T6),s16 x0.01 °C,Measured
 IR,6508,0,Manual: secondary pressure (meaning on Calefa II unclear),s16 x0.01 bar,Test
 IR,6509,3620,Cold water temperature (T3),s16 x0.01 °C,Measured
 IR,6510,0,"Cold water flow, l/h",s16,Reported
-IR,6511,0,"Hot water valve position, x0.01 %",s16 x0.01 %,Reported
+IR,6511,0,"Hot water valve opening, x0.01 %",s16 x0.01 %,Reported
 IR,6512,3,DHW control mode? (manual: boost pump state),u16,Test
 IR,6513,0,"DHW regulator phase (4 idle, 2-3 tapping)",u16,Reported
 IR,6514,1025,DHW motor stall level? (constant),u16,Test
@@ -403,7 +403,7 @@ IR,7304,0,"Heating valve opening, x0.01 % (= IR 7706, HR 7302)",s16 x0.01 %,Repo
 IR,7305,32767,Desired inlet temperature (32767 on these units),s16 x0.01 °C,Test
 IR,7306,970,,,
 IR,7307,255,,,
-IR,7308,32767,Heating supply temperature (hc),s16 x0.01 °C,Test
+IR,7308,32767,Heating inlet temperature (hc),s16 x0.01 °C,Test
 IR,7309,32767,Heating return temperature (hc),s16 x0.01 °C,Test
 IR,7310,70,"Heating circuit pressure, x0.01 bar (= IR 10009)",s16 x0.01 bar,Reported
 IR,7501,2,,,
@@ -417,9 +417,9 @@ IR,7508,32767,,,
 IR,7509,32767,,,
 IR,7510,2300,Active room setpoint,s16 x0.01 °C,Reported
 IR,7511,2300,Active room setpoint (copy),s16 x0.01 °C,Reported
-IR,7701,2990,Heating supply temperature (T2),s16 x0.01 °C,Measured
+IR,7701,2990,Heating inlet temperature (T2),s16 x0.01 °C,Measured
 IR,7702,2590,Heating exchanger primary return (T1),s16 x0.01 °C,Measured
-IR,7703,3932,Heating supply target (heat curve output),s16 x0.01 °C,Reported
+IR,7703,3932,Heating inlet target (heat curve output),s16 x0.01 °C,Reported
 IR,7704,1,Heating pump demand,u16,Reported
 IR,7705,0,Heating pump status,u16,Reported
 IR,7706,0,"Heating valve opening, x0.01 %",s16 x0.01 %,Reported
@@ -1165,11 +1165,11 @@ IR,10726,0,,,
 IR,10727,1462,"Uptime counter, s",u16,Reported
 IR,10728,-1,,,
 IR,12801,2590,Raw sensor T1 heating exchanger primary return,s16 x0.01 °C,Measured
-IR,12802,3000,Raw sensor T2 heating supply,s16 x0.01 °C,Measured
+IR,12802,3000,Raw sensor T2 heating inlet,s16 x0.01 °C,Measured
 IR,12803,3660,Raw sensor T3 cold water,s16 x0.01 °C,Measured
 IR,12804,4650,Raw sensor T4 hot water outlet,s16 x0.01 °C,Measured
-IR,12805,4590,Raw sensor T5 district heating supply,s16 x0.01 °C,Measured
-IR,12806,3810,Raw sensor T6 hot water exchanger primary return,s16 x0.01 °C,Measured
+IR,12805,4590,Raw sensor T5 district heating inlet,s16 x0.01 °C,Measured
+IR,12806,3810,Raw sensor T6 district heating return,s16 x0.01 °C,Measured
 IR,12807,32767,Raw sensor T7 not connected,s16 x0.01 °C,Measured
 IR,12901,2590,Sensor T1 temperature,s16 x0.01 °C,Reported
 IR,12902,2716,"Sensor T1 ADC count (12-bit, lower = hotter, 4090 open)",s16,Reported
