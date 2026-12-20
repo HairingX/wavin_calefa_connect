@@ -1,6 +1,7 @@
 """The Calefa model and client against a simulated Calefa II: what is read, on which firmware,
 and what may be written."""
 import asyncio
+import inspect
 import logging
 import re
 from pathlib import Path
@@ -121,6 +122,16 @@ def test_a_guess_is_read_only_at_the_test_level() -> None:
 def test_every_point_is_at_an_address_the_newest_known_firmware_has() -> None:
     known = known_addresses((2, 12))
     assert [point.key for point in POINTS if not within(point, known)] == []
+
+
+@pytest.mark.parametrize("text", [
+    REFERENCE.read_text("utf-8"),
+    REFERENCE.with_name("calefa-registers.csv").read_text("utf-8"),
+    inspect.getsource(PointKey),
+], ids=["reference", "registers", "keys"])
+def test_the_inlet_the_district_heating_return_and_the_valve_opening_have_one_name(text: str) -> None:
+    """Wavin's installer guide says fremløb, fjernvarme retur and ventilåbning; a key keeps its name."""
+    assert re.findall(r"\b[Ss]upply\b|exchanger primary return \(T6\)|T6 hot water|valve position", text) == []
 
 
 def test_the_reference_lists_every_register_the_library_reads_with_its_level() -> None:

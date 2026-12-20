@@ -155,9 +155,9 @@ class PointKey:
     DHW_TEMP = Key("dhw_temp", float)
     """The hot water leaving the unit (T4)."""
     DHW_SOURCE_INLET_TEMP = Key("dhw_source_inlet_temp", float)
-    """The district heating supply (T5)."""
+    """The district heating inlet (T5)."""
     DHW_SOURCE_RETURN_TEMP = Key("dhw_source_return_temp", float)
-    """The district heating side of the hot water exchanger, on its way back (T6)."""
+    """The district heating return (T6)."""
     DHW_COLD_WATER_TEMP = Key("dhw_cold_water_temp", float)
     """The cold water coming in (T3); it warms up inside the unit while no water runs."""
     DHW_COLD_WATER_FLOW = Key("dhw_cold_water_flow", int)
@@ -203,7 +203,7 @@ class PointKey:
     HEATING_EXCHANGER_PRIMARY_RETURN_TEMP = Key("heating_exchanger_primary_return_temp", float)
     """The district heating side of the heating exchanger, on its way back (T1)."""
     HEATING_SUPPLY_TEMP_TARGET = Key("heating_supply_temp_target", float)
-    """What the heat curve asks the supply to be."""
+    """What the heat curve asks the inlet to be."""
     HEATING_PUMP_DEMAND = Key("heating_pump_demand", int)
     HEATING_PUMP_STATE = Key("heating_pump_state", int)
     HEATING_VALVE_POSITION = Key("heating_valve_position", float)
@@ -218,7 +218,7 @@ class PointKey:
     RETURN_LIMITER_MAX_TEMP = Key("return_limiter_max_temp", float)
     RETURN_LIMITER_MAX_GAIN = Key("return_limiter_max_gain", float)
     RETURN_LIMITER_PRIORITY = Key("return_limiter_priority", bool)
-    """Whether the return limit goes before the supply temperature."""
+    """Whether the return limit goes before the inlet temperature."""
 
     # The thermistor inputs, as the controller board numbers them.
     THERMISTOR_T1_TEMP = Key("thermistor_t1_temp", float)

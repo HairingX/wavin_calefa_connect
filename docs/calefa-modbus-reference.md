@@ -99,12 +99,12 @@ These follow the Sentio manual's DHW 201 block unless noted.
 | IR 6503 | Blocking source | 0 | Measured |
 | IR 6504 | Circulation state: 0 none, 1 idle, 2 on | 0 | Measured |
 | IR 6505 | Hot water outlet temperature (T4) | 33.70-33.80 °C idle | Measured; Reported |
-| IR 6506 | District heating supply temperature (T5) | 57.20 °C | Measured; Reported |
-| IR 6507 | Hot water exchanger primary return (T6) | 34.00 °C | Measured; Reported |
+| IR 6506 | District heating inlet temperature (T5) | 57.20 °C | Measured; Reported |
+| IR 6507 | District heating return (T6) | 34.00 °C | Measured; Reported |
 | IR 6508 | Manual: pressure of the secondary system | 90 | Test (the reported heating pressure is IR 7310) |
 | IR 6509 | Cold water temperature (T3); warms up inside the unit when no water runs | 38.50 °C idle | Measured; Reported |
 | IR 6510 | Cold water flow, l/h (about 405 while a tap runs, 0 otherwise) | 0 | Measured; Reported |
-| IR 6511 | Hot water valve position, x 0.01 % | 0 | Reported |
+| IR 6511 | Hot water valve opening, x 0.01 % | 0 | Reported |
 | IR 6512 | Manual: boost pump state | 3 | Measured (3 is not in the manual's list) |
 | IR 6513 | Regulator phase (4 idle, 2 then 3 while tapping) | 0 | Reported |
 | IR 6514 | Constant | 1050 (another unit: 830) | Test |
@@ -140,28 +140,28 @@ This is not the layout of the Sentio manual's ITC or HCC blocks.
 | IR 7301 | Heating active (1/0) | 1 (2.6), 0 (2.12) | Reported |
 | IR 7304 | Heating valve opening / heat demand, x 0.01 % (same as IR 7706 and HR 7302) | 9522 | Reported |
 | IR 7310 | Heating circuit pressure, x 0.01 bar (matches the display) | 0.60 bar right after the update | Reported |
-| IR 7701 | Heating supply temperature (T2) | 34.20-35.40 °C | Measured; Reported |
+| IR 7701 | Heating inlet temperature (T2) | 34.20-35.40 °C | Measured; Reported |
 | IR 7702 | Heating exchanger primary return (T1). The radiator / floor return has no sensor. | 26.60-28.50 °C | Measured; Reported |
-| IR 7703 | Heating supply target (heat curve output) | 39.46 °C on 2.6; `32767` right after the update, while the outdoor temperature was missing | Reported |
+| IR 7703 | Heating inlet target (heat curve output) | 39.46 °C on 2.6; `32767` right after the update, while the outdoor temperature was missing | Reported |
 | IR 7704 / 7705 | Pump demand / state | 1 / 1 | Test |
 | IR 7706 | Heating valve opening, x 0.01 % | 9527 | Reported |
 | HR 7701 | Heat curve slope, x 0.1; FC06 write tested by the reporter | 6 (0.6) | Reported; matches the factory floor-heating curve |
 | HR 7703 | Second copy of the slope | 10 on 2.6, 6 on 2.12 | Reported |
 | HR 7705 | Heating offset (radiator) | 200 (2.00 °C) | Reported |
-| HR 7706 | Heat curve minimum supply temperature | 31.00 °C on 2.6, 25.00 °C (the factory value) right after the update | Reported |
-| HR 7707 | Heat curve maximum supply temperature | 45.00 °C | Reported |
+| HR 7706 | Heat curve minimum inlet temperature | 31.00 °C on 2.6, 25.00 °C (the factory value) right after the update | Reported |
+| HR 7707 | Heat curve maximum inlet temperature | 45.00 °C | Reported |
 | HR 7708 / 7709 | Regulator P gain x 0.1 / I time | 15 / 20 | Reported |
 | HR 7713 | Return limiter mode (2 maximum?) | 2 | Test |
 | HR 7714 / 7715 | Return limiter minimum limit / gain? | 40.00 / 20 | Test |
 | HR 7716 | Return limiter maximum temperature | 39.00 °C | Reported |
 | HR 7717 | Return limiter gain at the maximum, signed x 0.1 | -20 (-2.0) | Reported |
-| HR 7718 | Return limiter priority over supply temperature, 0 off / 1 on | 0 | Reported |
-| DI 7701 | Heating supply sensor failure (HS) | off | Reported |
+| HR 7718 | Return limiter priority over inlet temperature, 0 off / 1 on | 0 | Reported |
+| DI 7701 | Heating inlet sensor failure (HS) | off | Reported |
 | DI 7702 | Heating return sensor failure (HR) | off | Reported |
 | DI 7703 | Outdoor sensor failure | on right after the update, while the outdoor temperature was missing; off once it was back | Measured |
 | DI 7704 | Heating motor failure | off | Reported |
 | DI 7705 | High-temperature cut-off (HTCO), the display's code 29 | off | Reported |
-| DI 7706 | Heating supply frost protection | off | Reported |
+| DI 7706 | Heating inlet frost protection | off | Reported |
 | HR 7702 | Heat curve type | 2 | Reported |
 
 The heating hysteresis and offset in the display change no register.
@@ -171,11 +171,11 @@ The heating hysteresis and offset in the display change no register.
 | Address | Meaning | Value read (2.12) | Level |
 |---|---|---|---|
 | IR 12801 | T1 heating exchanger primary return | 28.40-28.50 °C | Measured; Reported |
-| IR 12802 | T2 heating supply | 35.30-36.30 °C | Measured; Reported |
+| IR 12802 | T2 heating inlet | 35.30-36.30 °C | Measured; Reported |
 | IR 12803 | T3 cold water | 37.60-37.80 °C | Measured; Reported |
 | IR 12804 | T4 hot water outlet | 32.50-37.90 °C | Measured; Reported |
-| IR 12805 | T5 district heating supply | 52.00-56.60 °C | Measured; Reported |
-| IR 12806 | T6 hot water exchanger primary return | 35.10-35.20 °C | Measured; Reported |
+| IR 12805 | T5 district heating inlet | 52.00-56.60 °C | Measured; Reported |
+| IR 12806 | T6 district heating return | 35.10-35.20 °C | Measured; Reported |
 | IR 12807 | T7, not connected | `32767` | Measured |
 | IR 129x1-129x4 | Per sensor x = 0-6: temperature, ADC count (12-bit; lower is hotter; 4090 open), status word, signed offset | | Reported |
 | IR 10001-10006 | The same six temperatures in another order (T1, T2, T3, T4, T5, T6) | | Measured |
@@ -285,12 +285,12 @@ The display's codes (installer guide for the Calefa II V). Code 29 is reported o
 |---|---|---|
 | 1 | DHW_FAILURE | Hot water temperature sensor |
 | 2 | DCW_FAILURE | Cold water temperature sensor |
-| 3 | DHI_FAILURE | District heating supply sensor |
+| 3 | DHI_FAILURE | District heating inlet sensor |
 | 4 | DHO_FAILURE | District heating return sensor |
 | 5 | FLOW_FAILURE | Flow sensor |
 | 6 | DHW_FAILURE | Hot water stepper motor or valve |
 | 7 | DHW_MOTOR_STUCK | Hot water stepper motor stuck |
-| 21 | HS_FAILURE | Heating supply sensor |
+| 21 | HS_FAILURE | Heating inlet sensor |
 | 22 | CH_MOTOR_FAILURE | Heating stepper motor |
 | 23 | CH_MOTOR_STUCK | Heating stepper motor stuck |
 | 24 | PUMP_FEEDBACK | Heating pump gives no correct feedback |
@@ -298,7 +298,7 @@ The display's codes (installer guide for the Calefa II V). Code 29 is reported o
 | 26 | HR_FAILURE | Heating return sensor |
 | 27 | PRESSURE_FAILURE | Pressure sensor |
 | 28 | OUT_FAILURE | Outdoor temperature sensor |
-| 29 | HS_TOO_HIGH_HTCO | Heating supply too high; the high-temperature cut-off has tripped |
+| 29 | HS_TOO_HIGH_HTCO | Heating inlet too high; the high-temperature cut-off has tripped |
 
 The guide lists more codes (8-20: frost protection, low energy and others); read them from the
 guide when mapping.
