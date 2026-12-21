@@ -190,21 +190,30 @@ ranges above; on a firmware not in that table, or when the version cannot be rea
 addresses every firmware in it has. A read never spans an address no point needs, and asks for
 at most 125 registers or 2000 discrete inputs, as the full scan did.
 
-It writes only the registers whose values a Wavin document gives, each with a single register
-write (FC06) to the register it reads:
+It writes only the registers whose values are known, each with a single register write (FC06)
+to the register it reads:
 
 - the numbers whose range Wavin's installer guide for the Calefa II V gives (its table "Manuel"):
   the room temperature and its eco, comfort and extra comfort presets, 10-30 °C; the heat curve
   slope, 0.1-4.0; the minimum and maximum inlet temperatures, 20-55 °C; and the return limiter's
-  maximum temperature, 30-85 °C;
-- the on/off settings the Sentio manual gives the values 0 and 1: standby, vacation, the hot
-  water block request and what hot water is excluded from; and the return limiter priority, 0
-  off / 1 on in the report;
+  maximum temperature, 30-85 °C. The guide's "20/55 °C" for the inlet is read as the span of both
+  the minimum and the maximum. Its one-pipe row gives 50/75 °C, so the unit itself can hold a
+  maximum above 55 °C; the library keeps to 20-55 °C on purpose;
+- the on/off settings the Sentio manual gives the values 0 and 1: standby, vacation and the hot
+  water block request;
+- the return limiter priority, 0 off / 1 on: from the report, and from the Sentio manual's
+  equivalent for its own controller, "Return temp max limiter - Priority over inlet" (0
+  NO_PRIORITY, 1 PRIORITY);
 - the hot water mode, one of the four the Sentio manual lists.
 
-Every other register is read only, as no range is known for it. HR 6527 is read only too: the
-Sentio manual names it the boost pump mode, the report on the Calefa II its flow sensor type.
-Only the room temperature has been written to a unit over TCP.
+A write of a room preset reads the active room target again, as a write of the room temperature
+does; a write of the minimum or maximum inlet temperature reads the heating inlet target again.
+
+Every other register is read only, as no range is known for it. Three are read only although
+their values are documented, as a report contradicts what they mean: HR 6527, which the Sentio
+manual names the boost pump mode and the report on the Calefa II its flow sensor type, and
+HR 6525 / 6526 (see Not yet known). Only the room temperature has been written to a unit over
+TCP.
 
 | Key | Register | Level | Written, range |
 |---|---|---|---|
@@ -244,8 +253,8 @@ Only the room temperature has been written to a unit over TCP.
 | `dhw_bypass_temp` | HR 6522 | Measured |  |
 | `dhw_circulation_pump_present` | HR 6523 | Measured |  |
 | `dhw_circulation_inlet_temp` | HR 6524 | Measured |  |
-| `dhw_exclude_from_vacation` | HR 6525 | Measured | off/on |
-| `dhw_exclude_from_standby` | HR 6526 | Measured | off/on |
+| `dhw_exclude_from_vacation` | HR 6525 | Measured |  |
+| `dhw_exclude_from_standby` | HR 6526 | Measured |  |
 | `dhw_boost_pump_mode` | HR 6527 | Measured |  |
 | `dhw_low_energy` | DI 6503 | Measured |  |
 | `dhw_temp_high` | DI 6504 | Measured |  |
@@ -350,7 +359,9 @@ The guide lists codes 1-9 and 21-30; red ones are errors, yellow ones warnings. 
 - Whether the TCP port is fixed per unit.
 - Writes over TCP: the room setpoint (HR 7501) is tested; no other register the library writes is.
 - Which way round HR 6525 / 6526 are: the Sentio manual has them exclude hot water from vacation /
-  standby, while the report names them vacation for hot water / allow standby.
+  standby, while the report names them vacation for hot water / allow standby. To settle it,
+  change the setting on the display, read which way the register follows, and compare with what
+  the display says the setting does.
 - Whether HR 6527 is the boost pump mode, as the Sentio manual says, or the flow sensor type, as
   the report says, with the boost pump mode at HR 6531.
 - Whether IR 10670 holds every code the display shows, warnings and errors alike: only 45 has been

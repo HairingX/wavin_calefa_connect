@@ -322,7 +322,11 @@ error reads at once."""
 
 ROOM_TARGET = "room_target"
 """The label group of the room target the heating aims for now, which a write of the room
-setpoint changes."""
+setpoint or of a room preset can change."""
+
+INLET_TARGET = "inlet_target"
+"""The label group of the heating inlet target the heat curve gives, which a write of the minimum
+or maximum inlet temperature can change."""
 
 
 # ================================================================================ encodings
@@ -444,10 +448,9 @@ DHW: list[Point[Any]] = [
           certainty=_VERIFIED),
     _hundredths(PointKey.DHW_CIRCULATION_INLET_TEMP, HoldingRegister(6524), poll_rate=PollRate.SLOW,
                 certainty=_VERIFIED),
-    _flag(PointKey.DHW_EXCLUDE_FROM_VACATION, HoldingRegister(6525), write=HoldingRegister(6525),
-          poll_rate=PollRate.SLOW, certainty=_VERIFIED),
-    _flag(PointKey.DHW_EXCLUDE_FROM_STANDBY, HoldingRegister(6526), write=HoldingRegister(6526),
-          poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    # Not written: a report on the Calefa II names HR 6525 / 6526 the other way round.
+    _flag(PointKey.DHW_EXCLUDE_FROM_VACATION, HoldingRegister(6525), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _flag(PointKey.DHW_EXCLUDE_FROM_STANDBY, HoldingRegister(6526), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
     # Not written: the Sentio manual names HR 6527 the boost pump mode, a report on the Calefa II its
     # flow sensor type.
     _number(PointKey.DHW_BOOST_PUMP_MODE, HoldingRegister(6527), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
@@ -468,7 +471,8 @@ HEAT_CURVE_SLOPE_LIMITS = Limits(0.1, 4.0, step=0.1)
 """The slopes the installer guide gives: 0.1-4.0."""
 
 HEAT_CURVE_SUPPLY_LIMITS = Limits(20.0, 55.0)
-"""The minimum and maximum inlet temperatures the installer guide gives: 20-55 °C."""
+"""The minimum and maximum inlet temperatures the installer guide gives for manual heating: its
+"20/55 °C", read as the span of both."""
 
 RETURN_LIMITER_LIMITS = Limits(30.0, 85.0)
 """The return limiter temperatures the installer guide gives: 30-85 °C."""
@@ -477,12 +481,10 @@ ROOM: list[Point[Any]] = [
     _hundredths(PointKey.ROOM_TEMP_SET, HoldingRegister(7501), write=HoldingRegister(7501),
                 limits=ROOM_TEMP_LIMITS, on_write=Refresh(Labels(group=ROOM_TARGET)),
                 poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    _hundredths(PointKey.ROOM_TEMP_ECO, HoldingRegister(7502), write=HoldingRegister(7502),
-                limits=ROOM_TEMP_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    _hundredths(PointKey.ROOM_TEMP_COMFORT, HoldingRegister(7503), write=HoldingRegister(7503),
-                limits=ROOM_TEMP_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    _hundredths(PointKey.ROOM_TEMP_EXTRA_COMFORT, HoldingRegister(7504), write=HoldingRegister(7504),
-                limits=ROOM_TEMP_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    *(_hundredths(key, HoldingRegister(address), write=HoldingRegister(address), limits=ROOM_TEMP_LIMITS,
+                  on_write=Refresh(Labels(group=ROOM_TARGET)), poll_rate=PollRate.SLOW, certainty=_REPORTED)
+      for address, key in enumerate((PointKey.ROOM_TEMP_ECO, PointKey.ROOM_TEMP_COMFORT,
+                                     PointKey.ROOM_TEMP_EXTRA_COMFORT), start=7502)),
     _hundredths(PointKey.ROOM_TEMP_TARGET_ACTIVE, InputRegister(7510), poll_rate=PollRate.MEDIUM,
                 certainty=_REPORTED, group=ROOM_TARGET),
 ]
@@ -495,7 +497,7 @@ HEATING: list[Point[Any]] = [
     _hundredths(PointKey.HEATING_EXCHANGER_PRIMARY_RETURN_TEMP, InputRegister(7702), poll_rate=PollRate.MEDIUM,
                 certainty=_VERIFIED),
     _hundredths(PointKey.HEATING_SUPPLY_TEMP_TARGET, InputRegister(7703), poll_rate=PollRate.MEDIUM,
-                certainty=_REPORTED),
+                certainty=_REPORTED, group=INLET_TARGET),
     _number(PointKey.HEATING_PUMP_DEMAND, InputRegister(7704), poll_rate=PollRate.FAST, certainty=_INFERRED),
     _number(PointKey.HEATING_PUMP_STATE, InputRegister(7705), poll_rate=PollRate.FAST, certainty=_INFERRED),
     _hundredths(PointKey.HEATING_VALVE_POSITION, InputRegister(7706), poll_rate=PollRate.FAST, unit=Unit.PERCENT,
@@ -503,10 +505,9 @@ HEATING: list[Point[Any]] = [
     _tenths(PointKey.HEAT_CURVE_SLOPE, HoldingRegister(7701), write=HoldingRegister(7701),
             limits=HEAT_CURVE_SLOPE_LIMITS, certainty=_REPORTED),
     _hundredths(PointKey.HEATING_OFFSET, HoldingRegister(7705), poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    _hundredths(PointKey.HEAT_CURVE_SUPPLY_MIN, HoldingRegister(7706), write=HoldingRegister(7706),
-                limits=HEAT_CURVE_SUPPLY_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    _hundredths(PointKey.HEAT_CURVE_SUPPLY_MAX, HoldingRegister(7707), write=HoldingRegister(7707),
-                limits=HEAT_CURVE_SUPPLY_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    *(_hundredths(key, HoldingRegister(address), write=HoldingRegister(address), limits=HEAT_CURVE_SUPPLY_LIMITS,
+                  on_write=Refresh(Labels(group=INLET_TARGET)), poll_rate=PollRate.SLOW, certainty=_REPORTED)
+      for address, key in ((7706, PointKey.HEAT_CURVE_SUPPLY_MIN), (7707, PointKey.HEAT_CURVE_SUPPLY_MAX))),
     _tenths(PointKey.HEATING_REGULATOR_P_GAIN, HoldingRegister(7708), certainty=_REPORTED),
     _number(PointKey.HEATING_REGULATOR_I_TIME, HoldingRegister(7709), poll_rate=PollRate.SLOW,
             maximum=0xFFFE, certainty=_REPORTED),
