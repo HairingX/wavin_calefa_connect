@@ -123,7 +123,8 @@ class FaultCode(IntEnum):
     Named for what is wrong. The codes and their meanings are those of Wavin's installer guide
     for the Calefa II V; 45 is the display's warning "pressure critically low", which the guide
     shows on a screen but does not list. The guide gives each a red (error) or yellow (warning)
-    light. The unit may show codes not listed here.
+    light. The unit may show codes not listed here. A name never changes: applications show and
+    match it.
     """
     NONE = 0
     """No fault shows."""
@@ -370,8 +371,10 @@ def _alarm(key: Key[bool], read: DiscreteInput) -> Point[bool]:
 
 
 def _fault_code(key: Key[int], read: InputRegister) -> Point[int]:
-    """The code of the fault that shows: read like an alarm bit."""
-    return Point(key, read=read, data_type=DataType.UINT16, valid_raw=range(0, 0xFF), poll_rate=PollRate.RARE,
+    """The code of the fault that shows, 0-254; 255 is no value. Read at once when the unit's
+    summary changes, as the alarm bits are, and often by itself, as one fault can follow another
+    while the summary stays on."""
+    return Point(key, read=read, data_type=DataType.UINT16, valid_raw=range(0, 0xFF), poll_rate=PollRate.MEDIUM,
                  labels={"kind": _ALARM_KIND}, certainty=Certainty.VERIFIED)
 
 

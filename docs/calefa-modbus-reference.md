@@ -297,7 +297,8 @@ reads, DI 6503-6517 and 7701-7706, have their names from the Sentio manual and t
 bit raises which code has not been seen on a unit yet.
 
 IR 10670 holds the code the display shows, 0 while none shows (measured with code 45, three
-times on 2026-12-20/21; read every address before, during and after). The library names each
+times on 2026-12-20/21; read every address before, during and after). The full scan of firmware
+2.12 ran while warning 45 showed, so it read DI 7308 on and IR 10670 at 45. The library names each
 code below in `FaultCode`. While code 45 showed, IR 10668 and 10669 also went from 0 to 1 and
 IR 10673 from 15 to 19, and back; their meaning is not known.
 

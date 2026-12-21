@@ -198,6 +198,7 @@ def test_an_alarm_bit_reads_as_its_own_fault_and_no_other(firmware: tuple[int, i
 def test_the_active_fault_code_is_the_displays_code_and_is_read_with_the_alarms() -> None:
     points = resolve(CALEFA, {}, Level.DOCUMENTED).points
     assert points[PointKey.ACTIVE_FAULT_CODE].labels["kind"] == "alarm"
+    assert points[PointKey.ACTIVE_FAULT_CODE].poll_rate is PollRate.MEDIUM
     client, _ = _connected()
     assert _value(client, PointKey.ACTIVE_FAULT_CODE) == FaultCode.HEATING_PRESSURE_CRITICALLY_LOW == 45
 
