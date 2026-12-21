@@ -162,6 +162,7 @@ This is not the layout of the Sentio manual's ITC or HCC blocks.
 | DI 7704 | Heating motor failure | off | Measured |
 | DI 7705 | High-temperature cut-off (HTCO), the display's code 29 | off | Measured |
 | DI 7706 | Heating inlet frost protection | off | Measured |
+| DI 7308 | Heating pressure critically low, the display's warning 45 | on while IR 7310 read 0.7 bar, off at 0.8 bar | Measured |
 | HR 7702 | Heat curve type | 2 | Reported |
 
 The heating hysteresis and offset in the display change no register.
@@ -212,6 +213,7 @@ read only, as no range is known for it.
 | `vacation_enable` | HR 27 | Measured |  |
 | `system_warning` | DI 1 | Measured |  |
 | `system_error` | DI 2 | Measured |  |
+| `active_fault_code` | IR 10670 | Measured |  |
 | `dhw_state` | IR 6502 | Measured |  |
 | `dhw_blocking_source` | IR 6503 | Measured |  |
 | `dhw_circulation_state` | IR 6504 | Measured |  |
@@ -278,6 +280,7 @@ read only, as no range is known for it.
 | `heating_motor_failure` | DI 7704 | Measured |  |
 | `heating_high_temp_cutoff` | DI 7705 | Measured |  |
 | `heating_inlet_frost_protection` | DI 7706 | Measured |  |
+| `heating_pressure_critically_low` | DI 7308 | Measured |  |
 | `thermistor_t1_temp` | IR 12801 | Measured |  |
 | `thermistor_t2_temp` | IR 12802 | Measured |  |
 | `thermistor_t3_temp` | IR 12803 | Measured |  |
@@ -288,10 +291,15 @@ read only, as no range is known for it.
 
 ## Faults the unit shows
 
-The display's codes (installer guide for the Calefa II V). Code 28 is on DI 7703 (measured) and
-code 29 on DI 7705 (reported). The other alarm bits the library reads, DI 6503-6517 and 7701-7706,
-have their names from the Sentio manual and the report; which bit raises which code has not been
-seen on a unit yet.
+The display's codes (installer guide for the Calefa II V). Code 28 is on DI 7703 (measured),
+code 29 on DI 7705 (reported) and code 45 on DI 7308 (measured). The other alarm bits the library
+reads, DI 6503-6517 and 7701-7706, have their names from the Sentio manual and the report; which
+bit raises which code has not been seen on a unit yet.
+
+IR 10670 holds the code the display shows, 0 while none shows (measured with code 45, three
+times on 2026-12-20/21; read every address before, during and after). The library names each
+code below in `FaultCode`. While code 45 showed, IR 10668 and 10669 also went from 0 to 1 and
+IR 10673 from 15 to 19, and back; their meaning is not known.
 
 | Code | Name | Meaning |
 |---|---|---|
@@ -302,6 +310,8 @@ seen on a unit yet.
 | 5 | FLOW_FAILURE | Flow sensor |
 | 6 | DHW_FAILURE | Hot water stepper motor or valve |
 | 7 | DHW_MOTOR_STUCK | Hot water stepper motor stuck |
+| 8 | DHI_FROST_PROTECT | The district heating inlet, its return or the hot water set off frost protection |
+| 9 | LOW_ENERGY | Not enough energy to reach the hot water temperature |
 | 21 | HS_FAILURE | Heating inlet sensor |
 | 22 | CH_MOTOR_FAILURE | Heating stepper motor |
 | 23 | CH_MOTOR_STUCK | Heating stepper motor stuck |
@@ -311,19 +321,21 @@ seen on a unit yet.
 | 27 | PRESSURE_FAILURE | Pressure sensor |
 | 28 | OUT_FAILURE | Outdoor temperature sensor |
 | 29 | HS_TOO_HIGH_HTCO | Heating inlet too high; the high-temperature cut-off has tripped |
+| 30 | HS_FROST_PROTECT | The heating inlet set off frost protection |
+| 45 | (none) | Heating circuit pressure critically low; the guide shows it on a screen, not in its list |
 
-The guide lists more codes (8-20: frost protection, low energy and others); read them from the
-guide when mapping.
+The guide lists codes 1-9 and 21-30; red ones are errors, yellow ones warnings. Codes 10-20 and
+31-44 are not in it.
 
 ## Not yet known
 
 - Which discrete inputs carry the display's other fault codes. Making a fault happen is not an
   option; a scan while a fault shows, or Wavin, can tell. Code 29 on DI 7705 is reported, not yet
   seen by us.
-- What the discrete inputs 7304, 7308 and 7501-7512 mean: they are on, with no fault shown.
+- What the discrete inputs 7304 and 7501-7512 mean: they are on, with no fault shown.
 - Holding 10001-10190 and input 10017-10728: mostly zero, possibly statistics or energy counters.
 - Whether the TCP port is fixed per unit.
 - Writes over TCP: the room setpoint (HR 7501) is tested; the heat curve slope (HR 7701) is not.
-- Which discrete input carries the display's warning [45], pressure critically low. It shows while the
-  heating pressure (IR 7310) reads 0.7 bar and clears at 0.8 bar; DI 1 is on meanwhile, and DI 6503-6517
-  and 7701-7706 stay off.
+- Whether IR 10670 holds every code the display shows, warnings and errors alike: only 45 has been
+  seen there.
+- What IR 10668, 10669 and 10673 mean.

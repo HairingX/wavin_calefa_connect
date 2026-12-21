@@ -117,6 +117,62 @@ class ModbusMode(IntEnum):
     WRITE_WITH_PASSWORD = 3
 
 
+class FaultCode(IntEnum):
+    """The codes the display shows for a fault, which the active fault code register holds.
+
+    Named for what is wrong. The codes and their meanings are those of Wavin's installer guide
+    for the Calefa II V; 45 is the display's warning "pressure critically low", which the guide
+    shows on a screen but does not list. The guide gives each a red (error) or yellow (warning)
+    light. The unit may show codes not listed here.
+    """
+    NONE = 0
+    """No fault shows."""
+    HOT_WATER_SENSOR_FAILURE = 1
+    """Red: the hot water temperature sensor failed (DHW_FAILURE)."""
+    COLD_WATER_SENSOR_FAILURE = 2
+    """Red: the cold water temperature sensor failed (DCW_FAILURE)."""
+    DISTRICT_HEATING_INLET_SENSOR_FAILURE = 3
+    """Red: the district heating inlet sensor failed (DHI_FAILURE)."""
+    DISTRICT_HEATING_RETURN_SENSOR_FAILURE = 4
+    """Red: the district heating return sensor failed (DHO_FAILURE)."""
+    FLOW_SENSOR_FAILURE = 5
+    """Red: the flow sensor failed (FLOW_FAILURE)."""
+    HOT_WATER_MOTOR_FAILURE = 6
+    """Red: the hot water stepper motor or valve failed: a break, a short circuit or lasting
+    overheating (DHW_FAILURE)."""
+    HOT_WATER_MOTOR_STUCK = 7
+    """Red: the hot water stepper motor is stuck (DHW_MOTOR_STUCK)."""
+    DISTRICT_HEATING_FROST_PROTECTION = 8
+    """Yellow: the district heating inlet, its return or the hot water set off frost protection;
+    a small flow runs to keep the unit from freezing (DHI_FROST_PROTECT)."""
+    LOW_ENERGY = 9
+    """Yellow: not enough energy to reach the hot water temperature (LOW_ENERGY)."""
+    HEATING_INLET_SENSOR_FAILURE = 21
+    """Red: the heating inlet temperature sensor failed (HS_FAILURE)."""
+    HEATING_MOTOR_FAILURE = 22
+    """Red: the heating stepper motor failed (CH_MOTOR_FAILURE)."""
+    HEATING_MOTOR_STUCK = 23
+    """Red: the heating stepper motor is stuck (CH_MOTOR_STUCK)."""
+    HEATING_PUMP_NO_FEEDBACK = 24
+    """Red: the heating circulation pump gives no correct feedback signal (PUMP_FEEDBACK)."""
+    HEATING_PUMP_FAILURE = 25
+    """Red: the heating circulation pump reports a fault (PUMP_ERROR)."""
+    HEATING_RETURN_SENSOR_FAILURE = 26
+    """Yellow: the heating return temperature sensor failed (HR_FAILURE)."""
+    PRESSURE_SENSOR_FAILURE = 27
+    """Yellow: the pressure sensor failed (PRESSURE_FAILURE)."""
+    OUTDOOR_SENSOR_FAILURE = 28
+    """Yellow: the outdoor temperature sensor failed (OUT_FAILURE)."""
+    HEATING_HIGH_TEMP_CUTOFF = 29
+    """Yellow: the heating inlet got too hot and the high-temperature cut-off tripped
+    (HS_TOO_HIGH_HTCO)."""
+    HEATING_FROST_PROTECTION = 30
+    """Yellow: the heating inlet set off frost protection; a small flow runs to keep the unit from
+    freezing (HS_FROST_PROTECT)."""
+    HEATING_PRESSURE_CRITICALLY_LOW = 45
+    """The heating circuit's pressure is critically low: on at 0.7 bar, off at 0.8 bar, as read."""
+
+
 # ==================================================================================== keys
 #
 # Every point has its key here, with the type of its value. The key strings never change.
@@ -146,6 +202,9 @@ class PointKey:
     VACATION_ENABLE = Key("vacation_enable", bool)
     SYSTEM_WARNING = Key("system_warning", bool)
     SYSTEM_ERROR = Key("system_error", bool)
+    ACTIVE_FAULT_CODE = Key("active_fault_code", int)
+    """The code the display shows for the fault that shows, 0 for none; `FaultCode` names those
+    known."""
 
     # Domestic hot water (DHW).
     DHW_STATE = Key("dhw_state", int)
@@ -232,6 +291,8 @@ class PointKey:
     HEATING_HIGH_TEMP_CUTOFF = Key("heating_high_temp_cutoff", bool)
     """The high-temperature cut-off has tripped: the water sent to the heating got too hot."""
     HEATING_INLET_FROST_PROTECTION = Key("heating_inlet_frost_protection", bool)
+    HEATING_PRESSURE_CRITICALLY_LOW = Key("heating_pressure_critically_low", bool)
+    """The display's warning 45: the heating circuit's pressure is critically low."""
 
     # The thermistor inputs, as the controller board numbers them.
     THERMISTOR_T1_TEMP = Key("thermistor_t1_temp", float)
@@ -255,7 +316,8 @@ UNITS = frozenset({Unit.CELSIUS, Unit.PERCENT, Unit.BAR, Unit.LITERS_PER_HOUR})
 
 _ALARM_KIND = "alarm"
 ALARM = Labels(kind=_ALARM_KIND)
-"""Every alarm and warning bit."""
+"""Every alarm and warning bit, and the active fault code: what a change of the unit's warning or
+error reads at once."""
 
 ROOM_TARGET = "room_target"
 """The label group of the room target the heating aims for now, which a write of the room
@@ -307,6 +369,12 @@ def _alarm(key: Key[bool], read: DiscreteInput) -> Point[bool]:
                  certainty=Certainty.VERIFIED)
 
 
+def _fault_code(key: Key[int], read: InputRegister) -> Point[int]:
+    """The code of the fault that shows: read like an alarm bit."""
+    return Point(key, read=read, data_type=DataType.UINT16, valid_raw=range(0, 0xFF), poll_rate=PollRate.RARE,
+                 labels={"kind": _ALARM_KIND}, certainty=Certainty.VERIFIED)
+
+
 def _summary(key: Key[bool], read: DiscreteInput) -> Point[bool]:
     """One of the unit's two aggregated alarm bits, kept current since its change sets off reading
     every alarm bit that is subscribed to."""
@@ -341,6 +409,7 @@ LOCATION: list[Point[Any]] = [
     _flag(PointKey.VACATION_ENABLE, HoldingRegister(27), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
     _summary(PointKey.SYSTEM_WARNING, DiscreteInput(1)),
     _summary(PointKey.SYSTEM_ERROR, DiscreteInput(2)),
+    _fault_code(PointKey.ACTIVE_FAULT_CODE, InputRegister(10670)),
 ]
 
 DHW: list[Point[Any]] = [
@@ -431,6 +500,7 @@ HEATING: list[Point[Any]] = [
         PointKey.OUTDOOR_SENSOR_FAILURE, PointKey.HEATING_MOTOR_FAILURE, PointKey.HEATING_HIGH_TEMP_CUTOFF,
         PointKey.HEATING_INLET_FROST_PROTECTION,
     ), start=7701)),
+    _alarm(PointKey.HEATING_PRESSURE_CRITICALLY_LOW, DiscreteInput(7308)),
 ]
 
 THERMISTORS: list[Point[Any]] = [
