@@ -472,7 +472,8 @@ HEAT_CURVE_SLOPE_LIMITS = Limits(0.1, 4.0, step=0.1)
 
 HEAT_CURVE_SUPPLY_LIMITS = Limits(20.0, 55.0)
 """The minimum and maximum inlet temperatures the installer guide gives for manual heating: its
-"20/55 °C", read as the span of both."""
+"20/55 °C", read as the span of both. The minimum is not checked against the maximum: an
+application that writes either must check it."""
 
 RETURN_LIMITER_LIMITS = Limits(30.0, 85.0)
 """The return limiter temperatures the installer guide gives: 30-85 °C."""
