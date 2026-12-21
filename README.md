@@ -41,8 +41,12 @@ asyncio.run(main())
 ```
 
 The client reads only the registers the unit's firmware is known to have: a read that touches one
-address the unit does not have is refused as a whole. It writes only the room temperature
-(10-30 °C) and the heat curve slope (0.1-4.0); `create_client(..., read_only=True)` refuses every
+address the unit does not have is refused as a whole. It writes only the settings whose values a
+Wavin document gives: the room temperature and its eco, comfort and extra comfort presets
+(10-30 °C), the heat curve slope (0.1-4.0), the minimum and maximum inlet temperatures
+(20-55 °C), the return limiter's maximum temperature (30-85 °C) and priority, standby, vacation,
+the hot water mode and block request, and what hot water is excluded from. Only the room
+temperature has been written to a unit so far. `create_client(..., read_only=True)` refuses every
 write. `firmware_known(client)` says whether the firmware the unit reported is one of them.
 
 A firmware or model whose registers are not known can be mapped: `await

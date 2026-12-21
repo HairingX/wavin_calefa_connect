@@ -334,16 +334,17 @@ _NO_READING = range(-0x8000, 0x7FFF)
 
 
 def _number[T](key: Key[T], read: InputRegister | HoldingRegister, *, poll_rate: PollRate,
-               certainty: Certainty, maximum: int = 0xFE, unit: Unit | None = None) -> Point[T]:
+               certainty: Certainty, maximum: int = 0xFE, unit: Unit | None = None,
+               write: HoldingRegister | None = None) -> Point[T]:
     """An unsigned number or a state, 0 to `maximum`; anything above is no value."""
-    return Point(key, read=read, data_type=DataType.UINT16, valid_raw=range(0, maximum + 1), poll_rate=poll_rate,
-                 unit=unit, certainty=certainty)
+    return Point(key, read=read, write=write, data_type=DataType.UINT16, valid_raw=range(0, maximum + 1),
+                 poll_rate=poll_rate, unit=unit, certainty=certainty)
 
 
 def _flag(key: Key[bool], read: InputRegister | HoldingRegister, *, poll_rate: PollRate,
-          certainty: Certainty) -> Point[bool]:
+          certainty: Certainty, write: HoldingRegister | None = None) -> Point[bool]:
     """0 off, 1 on; anything else is no value."""
-    return Point(key, read=read, data_type=DataType.BOOL, valid_raw=range(0, 2), poll_rate=poll_rate,
+    return Point(key, read=read, write=write, data_type=DataType.BOOL, valid_raw=range(0, 2), poll_rate=poll_rate,
                  certainty=certainty)
 
 
@@ -408,8 +409,10 @@ LOCATION: list[Point[Any]] = [
     _number(PointKey.MODBUS_MODE, HoldingRegister(6), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
     Point(PointKey.LOCATION_NAME, read=HoldingRegister(10), data_type=DataType.string(16), poll_rate=PollRate.STATIC,
           certainty=_VERIFIED),
-    _flag(PointKey.STANDBY_ENABLE, HoldingRegister(26), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
-    _flag(PointKey.VACATION_ENABLE, HoldingRegister(27), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _flag(PointKey.STANDBY_ENABLE, HoldingRegister(26), write=HoldingRegister(26), poll_rate=PollRate.SLOW,
+          certainty=_VERIFIED),
+    _flag(PointKey.VACATION_ENABLE, HoldingRegister(27), write=HoldingRegister(27), poll_rate=PollRate.SLOW,
+          certainty=_VERIFIED),
     _summary(PointKey.SYSTEM_WARNING, DiscreteInput(1)),
     _summary(PointKey.SYSTEM_ERROR, DiscreteInput(2)),
     _fault_code(PointKey.ACTIVE_FAULT_CODE, InputRegister(10670)),
@@ -430,17 +433,23 @@ DHW: list[Point[Any]] = [
                 certainty=_REPORTED),
     _number(PointKey.DHW_BOOST_PUMP_STATE, InputRegister(6512), poll_rate=PollRate.FAST, certainty=_VERIFIED),
     _number(PointKey.DHW_REGULATOR_PHASE, InputRegister(6513), poll_rate=PollRate.FAST, certainty=_REPORTED),
-    _number(PointKey.DHW_MODE, HoldingRegister(6517), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _number(PointKey.DHW_MODE, HoldingRegister(6517), write=HoldingRegister(6517), poll_rate=PollRate.SLOW,
+            certainty=_VERIFIED),
     _number(PointKey.DHW_ACCESS_LEVEL, HoldingRegister(6518), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
-    _flag(PointKey.DHW_BLOCK_REQUEST, HoldingRegister(6519), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _flag(PointKey.DHW_BLOCK_REQUEST, HoldingRegister(6519), write=HoldingRegister(6519), poll_rate=PollRate.SLOW,
+          certainty=_VERIFIED),
     _hundredths(PointKey.DHW_TEMP_SET, HoldingRegister(6521), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
     _hundredths(PointKey.DHW_BYPASS_TEMP, HoldingRegister(6522), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
     _flag(PointKey.DHW_CIRCULATION_PUMP_PRESENT, HoldingRegister(6523), poll_rate=PollRate.SLOW,
           certainty=_VERIFIED),
     _hundredths(PointKey.DHW_CIRCULATION_INLET_TEMP, HoldingRegister(6524), poll_rate=PollRate.SLOW,
                 certainty=_VERIFIED),
-    _flag(PointKey.DHW_EXCLUDE_FROM_VACATION, HoldingRegister(6525), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
-    _flag(PointKey.DHW_EXCLUDE_FROM_STANDBY, HoldingRegister(6526), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _flag(PointKey.DHW_EXCLUDE_FROM_VACATION, HoldingRegister(6525), write=HoldingRegister(6525),
+          poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _flag(PointKey.DHW_EXCLUDE_FROM_STANDBY, HoldingRegister(6526), write=HoldingRegister(6526),
+          poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    # Not written: the Sentio manual names HR 6527 the boost pump mode, a report on the Calefa II its
+    # flow sensor type.
     _number(PointKey.DHW_BOOST_PUMP_MODE, HoldingRegister(6527), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
     *(_alarm(key, DiscreteInput(address)) for address, key in enumerate((
         PointKey.DHW_LOW_ENERGY, PointKey.DHW_TEMP_HIGH, PointKey.DHW_MOTOR_FAILURE,
@@ -458,14 +467,22 @@ ROOM_TEMP_LIMITS = Limits(10.0, 30.0)
 HEAT_CURVE_SLOPE_LIMITS = Limits(0.1, 4.0, step=0.1)
 """The slopes the installer guide gives: 0.1-4.0."""
 
+HEAT_CURVE_SUPPLY_LIMITS = Limits(20.0, 55.0)
+"""The minimum and maximum inlet temperatures the installer guide gives: 20-55 °C."""
+
+RETURN_LIMITER_LIMITS = Limits(30.0, 85.0)
+"""The return limiter temperatures the installer guide gives: 30-85 °C."""
+
 ROOM: list[Point[Any]] = [
     _hundredths(PointKey.ROOM_TEMP_SET, HoldingRegister(7501), write=HoldingRegister(7501),
                 limits=ROOM_TEMP_LIMITS, on_write=Refresh(Labels(group=ROOM_TARGET)),
                 poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    _hundredths(PointKey.ROOM_TEMP_ECO, HoldingRegister(7502), poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    _hundredths(PointKey.ROOM_TEMP_COMFORT, HoldingRegister(7503), poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    _hundredths(PointKey.ROOM_TEMP_EXTRA_COMFORT, HoldingRegister(7504), poll_rate=PollRate.SLOW,
-                certainty=_REPORTED),
+    _hundredths(PointKey.ROOM_TEMP_ECO, HoldingRegister(7502), write=HoldingRegister(7502),
+                limits=ROOM_TEMP_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _hundredths(PointKey.ROOM_TEMP_COMFORT, HoldingRegister(7503), write=HoldingRegister(7503),
+                limits=ROOM_TEMP_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _hundredths(PointKey.ROOM_TEMP_EXTRA_COMFORT, HoldingRegister(7504), write=HoldingRegister(7504),
+                limits=ROOM_TEMP_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
     _hundredths(PointKey.ROOM_TEMP_TARGET_ACTIVE, InputRegister(7510), poll_rate=PollRate.MEDIUM,
                 certainty=_REPORTED, group=ROOM_TARGET),
 ]
@@ -486,18 +503,21 @@ HEATING: list[Point[Any]] = [
     _tenths(PointKey.HEAT_CURVE_SLOPE, HoldingRegister(7701), write=HoldingRegister(7701),
             limits=HEAT_CURVE_SLOPE_LIMITS, certainty=_REPORTED),
     _hundredths(PointKey.HEATING_OFFSET, HoldingRegister(7705), poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    _hundredths(PointKey.HEAT_CURVE_SUPPLY_MIN, HoldingRegister(7706), poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    _hundredths(PointKey.HEAT_CURVE_SUPPLY_MAX, HoldingRegister(7707), poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _hundredths(PointKey.HEAT_CURVE_SUPPLY_MIN, HoldingRegister(7706), write=HoldingRegister(7706),
+                limits=HEAT_CURVE_SUPPLY_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _hundredths(PointKey.HEAT_CURVE_SUPPLY_MAX, HoldingRegister(7707), write=HoldingRegister(7707),
+                limits=HEAT_CURVE_SUPPLY_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
     _tenths(PointKey.HEATING_REGULATOR_P_GAIN, HoldingRegister(7708), certainty=_REPORTED),
     _number(PointKey.HEATING_REGULATOR_I_TIME, HoldingRegister(7709), poll_rate=PollRate.SLOW,
             maximum=0xFFFE, certainty=_REPORTED),
     _number(PointKey.RETURN_LIMITER_MODE, HoldingRegister(7713), poll_rate=PollRate.SLOW, certainty=_INFERRED),
     _hundredths(PointKey.RETURN_LIMITER_MIN_TEMP, HoldingRegister(7714), poll_rate=PollRate.SLOW,
                 certainty=_INFERRED),
-    _hundredths(PointKey.RETURN_LIMITER_MAX_TEMP, HoldingRegister(7716), poll_rate=PollRate.SLOW,
-                certainty=_REPORTED),
+    _hundredths(PointKey.RETURN_LIMITER_MAX_TEMP, HoldingRegister(7716), write=HoldingRegister(7716),
+                limits=RETURN_LIMITER_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
     _tenths(PointKey.RETURN_LIMITER_MAX_GAIN, HoldingRegister(7717), certainty=_REPORTED),
-    _flag(PointKey.RETURN_LIMITER_PRIORITY, HoldingRegister(7718), poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _flag(PointKey.RETURN_LIMITER_PRIORITY, HoldingRegister(7718), write=HoldingRegister(7718),
+          poll_rate=PollRate.SLOW, certainty=_REPORTED),
     *(_alarm(key, DiscreteInput(address)) for address, key in enumerate((
         PointKey.HEATING_INLET_SENSOR_FAILURE, PointKey.HEATING_EXCHANGER_PRIMARY_RETURN_SENSOR_FAILURE,
         PointKey.OUTDOOR_SENSOR_FAILURE, PointKey.HEATING_MOTOR_FAILURE, PointKey.HEATING_HIGH_TEMP_CUTOFF,

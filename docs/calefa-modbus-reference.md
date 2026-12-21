@@ -190,9 +190,21 @@ ranges above; on a firmware not in that table, or when the version cannot be rea
 addresses every firmware in it has. A read never spans an address no point needs, and asks for
 at most 125 registers or 2000 discrete inputs, as the full scan did.
 
-It writes only the two registers whose range Wavin's installer guide for the Calefa II V gives:
-the room temperature, 10-30 °C, and the heat curve slope, 0.1-4.0. Every other register is
-read only, as no range is known for it.
+It writes only the registers whose values a Wavin document gives, each with a single register
+write (FC06) to the register it reads:
+
+- the numbers whose range Wavin's installer guide for the Calefa II V gives (its table "Manuel"):
+  the room temperature and its eco, comfort and extra comfort presets, 10-30 °C; the heat curve
+  slope, 0.1-4.0; the minimum and maximum inlet temperatures, 20-55 °C; and the return limiter's
+  maximum temperature, 30-85 °C;
+- the on/off settings the Sentio manual gives the values 0 and 1: standby, vacation, the hot
+  water block request and what hot water is excluded from; and the return limiter priority, 0
+  off / 1 on in the report;
+- the hot water mode, one of the four the Sentio manual lists.
+
+Every other register is read only, as no range is known for it. HR 6527 is read only too: the
+Sentio manual names it the boost pump mode, the report on the Calefa II its flow sensor type.
+Only the room temperature has been written to a unit over TCP.
 
 | Key | Register | Level | Written, range |
 |---|---|---|---|
@@ -209,8 +221,8 @@ read only, as no range is known for it.
 | `outdoor_temp_averaged` | IR 22 | Measured |  |
 | `modbus_mode` | HR 6 | Measured |  |
 | `location_name` | HR 10-25 | Verified |  |
-| `standby_enable` | HR 26 | Measured |  |
-| `vacation_enable` | HR 27 | Measured |  |
+| `standby_enable` | HR 26 | Measured | off/on |
+| `vacation_enable` | HR 27 | Measured | off/on |
 | `system_warning` | DI 1 | Measured |  |
 | `system_error` | DI 2 | Measured |  |
 | `active_fault_code` | IR 10670 | Measured |  |
@@ -225,15 +237,15 @@ read only, as no range is known for it.
 | `dhw_valve_position` | IR 6511 | Reported |  |
 | `dhw_boost_pump_state` | IR 6512 | Measured |  |
 | `dhw_regulator_phase` | IR 6513 | Reported |  |
-| `dhw_mode` | HR 6517 | Measured |  |
+| `dhw_mode` | HR 6517 | Measured | schedule, adaptive schedule, eco, comfort |
 | `dhw_access_level` | HR 6518 | Measured |  |
-| `dhw_block_request` | HR 6519 | Measured |  |
+| `dhw_block_request` | HR 6519 | Measured | off/on |
 | `dhw_temp_set` | HR 6521 | Measured |  |
 | `dhw_bypass_temp` | HR 6522 | Measured |  |
 | `dhw_circulation_pump_present` | HR 6523 | Measured |  |
 | `dhw_circulation_inlet_temp` | HR 6524 | Measured |  |
-| `dhw_exclude_from_vacation` | HR 6525 | Measured |  |
-| `dhw_exclude_from_standby` | HR 6526 | Measured |  |
+| `dhw_exclude_from_vacation` | HR 6525 | Measured | off/on |
+| `dhw_exclude_from_standby` | HR 6526 | Measured | off/on |
 | `dhw_boost_pump_mode` | HR 6527 | Measured |  |
 | `dhw_low_energy` | DI 6503 | Measured |  |
 | `dhw_temp_high` | DI 6504 | Measured |  |
@@ -251,9 +263,9 @@ read only, as no range is known for it.
 | `dhw_source_inlet_frost_protection` | DI 6516 | Measured |  |
 | `dhw_motor_stuck` | DI 6517 | Measured |  |
 | `room_temp_set` | HR 7501 | Reported | 10-30 °C |
-| `room_temp_eco` | HR 7502 | Reported |  |
-| `room_temp_comfort` | HR 7503 | Reported |  |
-| `room_temp_extra_comfort` | HR 7504 | Reported |  |
+| `room_temp_eco` | HR 7502 | Reported | 10-30 °C |
+| `room_temp_comfort` | HR 7503 | Reported | 10-30 °C |
+| `room_temp_extra_comfort` | HR 7504 | Reported | 10-30 °C |
 | `room_temp_target_active` | IR 7510 | Reported |  |
 | `heating_active` | IR 7301 | Reported |  |
 | `heating_pressure` | IR 7310 | Reported |  |
@@ -265,15 +277,15 @@ read only, as no range is known for it.
 | `heating_valve_position` | IR 7706 | Reported |  |
 | `heat_curve_slope` | HR 7701 | Reported | 0.1-4.0 |
 | `heating_offset` | HR 7705 | Reported |  |
-| `heat_curve_supply_min` | HR 7706 | Reported |  |
-| `heat_curve_supply_max` | HR 7707 | Reported |  |
+| `heat_curve_supply_min` | HR 7706 | Reported | 20-55 °C |
+| `heat_curve_supply_max` | HR 7707 | Reported | 20-55 °C |
 | `heating_regulator_p_gain` | HR 7708 | Reported |  |
 | `heating_regulator_i_time` | HR 7709 | Reported |  |
 | `return_limiter_mode` | HR 7713 | Test |  |
 | `return_limiter_min_temp` | HR 7714 | Test |  |
-| `return_limiter_max_temp` | HR 7716 | Reported |  |
+| `return_limiter_max_temp` | HR 7716 | Reported | 30-85 °C |
 | `return_limiter_max_gain` | HR 7717 | Reported |  |
-| `return_limiter_priority` | HR 7718 | Reported |  |
+| `return_limiter_priority` | HR 7718 | Reported | off/on |
 | `heating_inlet_sensor_failure` | DI 7701 | Measured |  |
 | `heating_exchanger_primary_return_sensor_failure` | DI 7702 | Measured |  |
 | `outdoor_sensor_failure` | DI 7703 | Measured |  |
@@ -336,7 +348,11 @@ The guide lists codes 1-9 and 21-30; red ones are errors, yellow ones warnings. 
 - What the discrete inputs 7304 and 7501-7512 mean: they are on, with no fault shown.
 - Holding 10001-10190 and input 10017-10728: mostly zero, possibly statistics or energy counters.
 - Whether the TCP port is fixed per unit.
-- Writes over TCP: the room setpoint (HR 7501) is tested; the heat curve slope (HR 7701) is not.
+- Writes over TCP: the room setpoint (HR 7501) is tested; no other register the library writes is.
+- Which way round HR 6525 / 6526 are: the Sentio manual has them exclude hot water from vacation /
+  standby, while the report names them vacation for hot water / allow standby.
+- Whether HR 6527 is the boost pump mode, as the Sentio manual says, or the flow sensor type, as
+  the report says, with the boost pump mode at HR 6531.
 - Whether IR 10670 holds every code the display shows, warnings and errors alike: only 45 has been
   seen there.
 - What IR 10668, 10669 and 10673 mean.
