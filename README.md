@@ -41,9 +41,16 @@ asyncio.run(main())
 ```
 
 The client reads only the registers the unit's firmware is known to have: a read that touches one
-address the unit does not have is refused as a whole. It writes only the room temperature
-(10-30 °C) and the heat curve slope (0.1-4.0); `create_client(..., read_only=True)` refuses every
-write. `firmware_known(client)` says whether the firmware the unit reported is one of them.
+address the unit does not have is refused as a whole. It writes only the settings whose values are
+known: within the ranges of Wavin's installer guide, the room temperature and its eco, comfort and
+extra comfort presets (10-30 °C), the heat curve slope (0.1-4.0), the minimum and maximum inlet
+temperatures (20-55 °C) and the return limiter's maximum temperature (30-85 °C); with the values
+of Wavin's Sentio Modbus manual, standby, vacation, the hot water mode and block request; and the
+return limiter priority, from a report on the Calefa II and the Sentio manual's equivalent. Only
+the room temperature has been written to a unit so far. The minimum inlet temperature is not
+checked against the maximum: an application that writes either must check it, as the
+[Home Assistant integration](https://github.com/HairingX/ha_wavin_calefa_connect) does.
+`create_client(..., read_only=True)` refuses every write. `firmware_known(client)` says whether the firmware the unit reported is one of them.
 
 A firmware or model whose registers are not known can be mapped: `await
 client.map_areas(limit=MAPPING_LIMIT)` reads every address of the discrete inputs, holding

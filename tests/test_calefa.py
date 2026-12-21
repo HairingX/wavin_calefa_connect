@@ -41,11 +41,12 @@ from wavin_calefa_connect import (
     known_addresses,
     serial_number,
 )
-from wavin_calefa_connect._model import POINTS, ROOM_TARGET, within
+from wavin_calefa_connect._model import INLET_TARGET, POINTS, ROOM_TARGET, within
 from wavin_calefa_connect.testing import (
     SERIAL_NUMBER,
     SERIAL_NUMBER_PREFIX,
     DiscreteInput,
+    FakeClock,
     FunctionCode,
     HoldingRegister,
     InputRegister,
@@ -149,14 +150,47 @@ def test_the_reference_lists_every_register_the_library_reads_with_its_level() -
         found[point.key] = (type(point.read), point.read.address, point.read.address + point.registers - 1,
                             point.certainty, written if point.writable else "")
     assert listed == found
+    assert all(found[point.key][4] for point in POINTS if point.writable), "a register written without its range"
 
 
-def test_only_the_room_temperature_and_the_slope_are_written_within_the_guides_ranges() -> None:
-    writable = {point.key: point.write_range() for point in POINTS if point.writable}
-    assert set(writable) == {PointKey.ROOM_TEMP_SET, PointKey.HEAT_CURVE_SLOPE}
-    room, slope = writable[PointKey.ROOM_TEMP_SET], writable[PointKey.HEAT_CURVE_SLOPE]
-    assert room is not None and (room.min, room.max) == (10.0, 30.0)
-    assert slope is not None and (slope.min, slope.max) == (0.1, 4.0)
+WRITTEN_NUMBERS: dict[Key[float], tuple[float, float]] = {
+    PointKey.ROOM_TEMP_SET: (10.0, 30.0),
+    PointKey.ROOM_TEMP_ECO: (10.0, 30.0),
+    PointKey.ROOM_TEMP_COMFORT: (10.0, 30.0),
+    PointKey.ROOM_TEMP_EXTRA_COMFORT: (10.0, 30.0),
+    PointKey.HEAT_CURVE_SLOPE: (0.1, 4.0),
+    PointKey.HEAT_CURVE_SUPPLY_MIN: (20.0, 55.0),
+    PointKey.HEAT_CURVE_SUPPLY_MAX: (20.0, 55.0),
+    PointKey.RETURN_LIMITER_MAX_TEMP: (30.0, 85.0),
+}
+"""The numbers written, each within the range Wavin's installer guide gives."""
+
+WRITTEN_SWITCHES: dict[Key[bool], int] = {
+    PointKey.STANDBY_ENABLE: 26,
+    PointKey.VACATION_ENABLE: 27,
+    PointKey.DHW_BLOCK_REQUEST: 6519,
+    PointKey.RETURN_LIMITER_PRIORITY: 7718,
+}
+"""The on/off settings written, by the holding register each is written to: those the Sentio manual
+or the report gives the values 0 and 1, and whose meaning no report contradicts."""
+
+
+def test_only_the_settings_whose_values_are_documented_are_written() -> None:
+    writable = {point.key for point in POINTS if point.writable}
+    assert writable == {*WRITTEN_NUMBERS, *WRITTEN_SWITCHES, PointKey.DHW_MODE}
+
+
+def test_every_point_is_written_to_the_register_it_is_read_from() -> None:
+    for point in POINTS:
+        if point.writable:
+            assert point.write == point.read, point.key
+
+
+@pytest.mark.parametrize(("key", "span"), WRITTEN_NUMBERS.items())
+def test_a_number_is_written_within_the_guides_range(key: Key[float], span: tuple[float, float]) -> None:
+    point = resolve(CALEFA, {}, Level.DOCUMENTED).points[key]
+    found = point.write_range()
+    assert found is not None and (found.min, found.max) == span
 
 
 def test_a_change_of_the_alarm_summary_reads_the_alarms() -> None:
@@ -224,10 +258,48 @@ def test_every_fault_code_has_its_own_name() -> None:
     assert [int(code) for code in FaultCode] == sorted(int(code) for code in FaultCode)
 
 
-def test_a_new_room_temperature_rereads_the_target_the_heating_aims_for() -> None:
+@pytest.mark.parametrize("key", [PointKey.ROOM_TEMP_SET, PointKey.ROOM_TEMP_ECO, PointKey.ROOM_TEMP_COMFORT,
+                                 PointKey.ROOM_TEMP_EXTRA_COMFORT])
+def test_a_new_room_temperature_rereads_the_target_the_heating_aims_for(key: Key[float]) -> None:
     points = resolve(CALEFA, {}, Level.DOCUMENTED).points
-    assert points[PointKey.ROOM_TEMP_SET].on_write == Refresh(Labels(group=ROOM_TARGET))
+    assert points[key].on_write == Refresh(Labels(group=ROOM_TARGET))
     assert points[PointKey.ROOM_TEMP_TARGET_ACTIVE].labels["group"] == ROOM_TARGET
+
+
+@pytest.mark.parametrize("key", [PointKey.HEAT_CURVE_SUPPLY_MIN, PointKey.HEAT_CURVE_SUPPLY_MAX])
+def test_a_new_inlet_limit_rereads_the_inlet_target(key: Key[float]) -> None:
+    points = resolve(CALEFA, {}, Level.DOCUMENTED).points
+    assert points[key].on_write == Refresh(Labels(group=INLET_TARGET))
+    grouped = {point.key for point in points.values() if point.labels.get("group") == INLET_TARGET}
+    assert grouped == {PointKey.HEATING_SUPPLY_TEMP_TARGET}
+
+
+def _ignore(*_: object) -> None:
+    """A subscriber that only makes the client read its point."""
+
+
+@pytest.mark.parametrize(("key", "value", "target", "register"), [
+    (PointKey.HEAT_CURVE_SUPPLY_MIN, 30.0, PointKey.HEATING_SUPPLY_TEMP_TARGET, 7703),
+    (PointKey.ROOM_TEMP_COMFORT, 21.0, PointKey.ROOM_TEMP_TARGET_ACTIVE, 7510),
+])
+def test_a_write_rereads_the_target_it_changes_a_moment_later(key: Key[float], value: float, target: Key[float],
+                                                              register: int) -> None:
+    """Without the refresh, the target is next read at its own rate, many seconds later."""
+    unit = simulated_unit()
+    clock = FakeClock()
+    client = create_client_on(SimulatedModbusGateway({1: unit}), clock=clock)
+
+    async def write() -> float | None:
+        await client.connect()
+        client.subscribe(target, _ignore)
+        await client.poll()
+        unit.input_registers[register] = 2100
+        assert await client.write(key, value) is True
+        clock.advance(CALEFA.timing.read_back_after)
+        await client.poll()
+        return _value(client, target)
+
+    assert asyncio.run(write()) == 21.0
 
 
 # ================================================================== firmware and addresses
@@ -364,18 +436,96 @@ def test_the_slope_is_written_in_tenths() -> None:
     assert unit.holding_registers[7701] == 12
 
 
-@pytest.mark.parametrize(("key", "value"), [(PointKey.ROOM_TEMP_SET, 31.0), (PointKey.HEAT_CURVE_SLOPE, 4.1)])
-def test_a_value_outside_the_guides_range_is_refused(key: Key[float], value: float) -> None:
+@pytest.mark.parametrize(("key", "register", "value", "raw"), [
+    (PointKey.ROOM_TEMP_ECO, 7502, 17.5, 1750),
+    (PointKey.ROOM_TEMP_COMFORT, 7503, 21.0, 2100),
+    (PointKey.ROOM_TEMP_EXTRA_COMFORT, 7504, 24.0, 2400),
+    (PointKey.HEAT_CURVE_SUPPLY_MIN, 7706, 22.0, 2200),
+    (PointKey.HEAT_CURVE_SUPPLY_MAX, 7707, 50.0, 5000),
+    (PointKey.RETURN_LIMITER_MAX_TEMP, 7716, 42.5, 4250),
+])
+def test_a_temperature_setting_is_written_in_hundredths(key: Key[float], register: int, value: float,
+                                                        raw: int) -> None:
     client, unit = _connected()
+    assert asyncio.run(client.write(key, value)) is True
+    assert unit.holding_registers[register] == raw
+
+
+@pytest.mark.parametrize(("key", "register"), WRITTEN_SWITCHES.items())
+def test_an_on_off_setting_is_written_as_1_and_0(key: Key[bool], register: int) -> None:
+    client, unit = _connected()
+
+    async def switch() -> list[int]:
+        found: list[int] = []
+        for on in (True, False):
+            assert await client.write(key, on) is True
+            found.append(unit.holding_registers[register])
+        return found
+
+    assert asyncio.run(switch()) == [1, 0]
+
+
+def test_the_hot_water_mode_is_written_as_its_number() -> None:
+    client, unit = _connected()
+    assert asyncio.run(client.write(PointKey.DHW_MODE, DhwMode.COMFORT)) is True
+    assert unit.holding_registers[6517] == 3
+    assert _value(client, PointKey.DHW_MODE) is DhwMode.COMFORT
+
+
+def test_only_the_hot_water_modes_the_manual_lists_can_be_written() -> None:
+    point = resolve(CALEFA, {}, Level.DOCUMENTED).points[PointKey.DHW_MODE]
+    assert point.codes is None
+    assert point.states == (DhwMode.SCHEDULE, DhwMode.SCHEDULE_ADAPTIVE, DhwMode.ECO, DhwMode.COMFORT)
+
+
+@pytest.mark.parametrize(("key", "span"), WRITTEN_NUMBERS.items())
+def test_a_number_is_written_at_both_ends_of_the_guides_range(key: Key[float], span: tuple[float, float]) -> None:
+    client, _ = _connected()
+
+    async def write() -> list[float | None]:
+        found: list[float | None] = []
+        for value in span:
+            assert await client.write(key, value) is True
+            found.append(_value(client, key))
+        return found
+
+    assert asyncio.run(write()) == list(span)
+
+
+@pytest.mark.parametrize(("key", "span"), WRITTEN_NUMBERS.items())
+def test_a_value_just_outside_the_guides_range_is_refused(key: Key[float], span: tuple[float, float]) -> None:
+    client, unit = _connected()
+    point = resolve(CALEFA, {}, Level.DOCUMENTED).points[key]
+    found = point.write_range()
+    assert found is not None and found.step is not None
     before = dict(unit.holding_registers)
-    with pytest.raises(InvalidValueError):
-        asyncio.run(client.write(key, value))
+    for value in (round(span[0] - found.step, 2), round(span[1] + found.step, 2)):
+        with pytest.raises(InvalidValueError):
+            asyncio.run(client.write(key, value))
     assert unit.holding_registers == before
 
 
-def test_a_setting_with_no_known_range_cannot_be_written() -> None:
+def test_a_hot_water_mode_the_manual_does_not_list_is_refused() -> None:
+    client, unit = _connected()
+    mode: Key[Any] = PointKey.DHW_MODE  # as a caller holding the key by its name has it
+    with pytest.raises(InvalidValueError):
+        asyncio.run(client.write(mode, 4))
+    assert unit.holding_registers[6517] == 2
+
+
+@pytest.mark.parametrize("key", [PointKey.DHW_TEMP_SET, PointKey.DHW_BYPASS_TEMP, PointKey.HEATING_OFFSET])
+def test_a_setting_with_no_known_range_cannot_be_written(key: Key[float]) -> None:
     client, _ = _connected()
-    assert not client.can_write(PointKey.DHW_TEMP_SET)
+    assert not client.can_write(key)
+
+
+@pytest.mark.parametrize("key", [PointKey.DHW_BOOST_PUMP_MODE, PointKey.DHW_EXCLUDE_FROM_VACATION,
+                                 PointKey.DHW_EXCLUDE_FROM_STANDBY])
+def test_a_setting_whose_register_has_two_meanings_is_not_written(key: Key[Any]) -> None:
+    """The Sentio manual names HR 6527 the boost pump mode, a report on the Calefa II its flow sensor
+    type; it names HR 6525 / 6526 the other way round."""
+    client, _ = _connected()
+    assert not client.can_write(key)
 
 
 def test_a_read_only_client_refuses_every_write() -> None:
