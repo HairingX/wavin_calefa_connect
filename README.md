@@ -67,7 +67,7 @@ client is created at the level it is to read:
 | `DOCUMENTED`, the default | also values named by Wavin's Sentio manual or a report, not yet checked against the unit |
 | `TEST` | also guesses, such as the heating pump's state, and registers the sources disagree on |
 
-[docs/calefa-modbus-reference.md](docs/calefa-modbus-reference.md) gives the level of every
+[docs/calefa-modbus-reference.md](https://github.com/HairingX/wavin_calefa_connect/blob/main/docs/calefa-modbus-reference.md) gives the level of every
 register read, and what was seen.
 
 ## Capture
