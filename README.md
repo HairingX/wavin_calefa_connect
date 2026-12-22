@@ -56,5 +56,35 @@ A firmware or model whose registers are not known can be mapped: `await
 client.map_areas(limit=MAPPING_LIMIT)` reads every address of the discrete inputs, holding
 registers and input registers once, and gives the raw word of each the unit has. It writes nothing.
 
+## Capture
+
+**Provisional**, as capture in `modbus_event_connect` is: its rules and data may change in any
+release. A client's `capture` records what the unit's registers did when something happened; it
+is off until started, and nothing of it runs while off. See
+[capture in modbus_event_connect](https://github.com/HairingX/modbus_event_connect#capturing-what-a-unit-does)
+for how it maps the unit, what a capture holds and how much is kept.
+
+```python
+from wavin_calefa_connect import CaptureSettings
+
+client.capture.start(CaptureSettings(captures_per_rule=50, max_bytes=10_000_000))
+...
+data = client.capture.export()   # plain data for JSON
+```
+
+The Calefa's rules, `CAPTURE_RULES`, each with a stable key:
+
+| Key | Captured when |
+|---|---|
+| `fault_code` | the display shows a fault code: `active_fault_code` is not 0 |
+| each alarm and warning bit's key, such as `heating_pressure_critically_low` | the bit is on |
+| `heating_pump` | the heating pump's state, its demand or "heating active" changes |
+| `input_7705` | input register 7705 changes |
+
+Input register 7705 is guessed to be the heating pump's state; its point `heating_pump_state`,
+like `heating_pump_demand`, is read only at the Test level, so `heating_pump` sees them only there,
+and `input_7705` reads the register itself at every level. The built-in rule `settings_changed`
+captures any change of a setting.
+
 `wavin_calefa_connect.testing.simulated_unit()` gives a test a simulated Calefa II with the values
 one gave.

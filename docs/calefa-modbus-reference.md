@@ -367,3 +367,5 @@ The guide lists codes 1-9 and 21-30; red ones are errors, yellow ones warnings. 
 - Whether IR 10670 holds every code the display shows, warnings and errors alike: only 45 has been
   seen there.
 - What IR 10668, 10669 and 10673 mean.
+- What IR 7704 and 7705 hold: guessed to be the heating pump's demand and state. Capture's rule
+  `input_7705` records what the unit's registers did each time IR 7705 changes, at every level.

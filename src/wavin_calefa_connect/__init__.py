@@ -2,7 +2,7 @@
 
 Everything a user of a Calefa needs is here, so that nothing has to be imported from
 modbus_event_connect: the client and its values, what a point is, the level of certainty a client
-uses, the errors, the model and the connection.
+uses, the errors, the model and the connection, and capture (provisional).
 """
 from importlib.metadata import version as _installed_version
 
@@ -48,6 +48,7 @@ from modbus_event_connect import (
     WriteRange,
     difference,
 )
+from modbus_event_connect.capture import Capture, CaptureFormatError, CaptureRule, CaptureSettings
 from modbus_event_connect.modbus import ModbusConnection, ModbusModel, ModbusTcpConnection
 
 from ._calefa import (
@@ -64,12 +65,15 @@ from ._calefa import (
 )
 from ._model import (
     ALARM,
+    ALARM_RULE_NAMES,
     CALEFA,
+    CAPTURE_RULES,
     FIRMWARE_RANGES,
     HEAT_CURVE_SLOPE_LIMITS,
     HEAT_CURVE_SUPPLY_LIMITS,
     MAPPING_LIMIT,
     POINTS,
+    PUMP_STATUS,
     RETURN_LIMITER_LIMITS,
     ROOM_TEMP_LIMITS,
     UNITS,
@@ -124,6 +128,10 @@ __all__ = [
     "DataTypeKind",
     "Point",
     "Transform",
+    "Capture",
+    "CaptureFormatError",
+    "CaptureRule",
+    "CaptureSettings",
     "ModbusConnection",
     "ModbusModel",
     "ModbusTcpConnection",
@@ -138,12 +146,15 @@ __all__ = [
     "port_from_serial_number",
     "serial_number",
     "ALARM",
+    "ALARM_RULE_NAMES",
     "CALEFA",
+    "CAPTURE_RULES",
     "FIRMWARE_RANGES",
     "HEAT_CURVE_SLOPE_LIMITS",
     "HEAT_CURVE_SUPPLY_LIMITS",
     "MAPPING_LIMIT",
     "POINTS",
+    "PUMP_STATUS",
     "RETURN_LIMITER_LIMITS",
     "ROOM_TEMP_LIMITS",
     "UNITS",

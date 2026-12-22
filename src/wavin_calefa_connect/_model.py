@@ -18,12 +18,14 @@ from modbus_event_connect import (
     Limits,
     Point,
     PollRate,
+    RawAddress,
     Refresh,
     Retry,
     Scan,
     Section,
     Unit,
 )
+from modbus_event_connect.capture import CaptureRule, Changed, Equals, NotEquals
 from modbus_event_connect.modbus import (
     DiscreteInput,
     HoldingRegister,
@@ -546,6 +548,50 @@ reads: every address Modbus has, 0-65535, as a firmware or model not known may h
 anywhere. Its points read no coil, which the unit refuses (exception 1), so none is mapped."""
 
 
+# =========================================================================== capture rules
+
+ALARM_RULE_NAMES: Mapping[Key[bool], str] = MappingProxyType({
+    PointKey.DHW_LOW_ENERGY: "Low energy",
+    PointKey.DHW_TEMP_HIGH: "Hot water temperature high",
+    PointKey.DHW_MOTOR_FAILURE: "Hot water motor failure",
+    PointKey.DHW_SOURCE_INLET_SENSOR_FAILURE: "District heating inlet sensor failure",
+    PointKey.DHW_SOURCE_RETURN_SENSOR_FAILURE: "District heating return sensor failure",
+    PointKey.DHW_SENSOR_FAILURE: "Hot water sensor failure",
+    PointKey.DHW_COLD_WATER_SENSOR_FAILURE: "Cold water sensor failure",
+    PointKey.DHW_PRESSURE_HIGH: "Pressure high",
+    PointKey.DHW_PRESSURE_LOW: "Pressure low",
+    PointKey.DHW_PRESSURE_CRITICAL_LOW: "Pressure critically low",
+    PointKey.DHW_NO_SECONDARY_PRESSURE: "No secondary pressure",
+    PointKey.DHW_PRESSURE_SENSOR_FAILURE: "Pressure sensor failure",
+    PointKey.DHW_FLOW_SENSOR_FAILURE: "Flow sensor failure",
+    PointKey.DHW_SOURCE_INLET_FROST_PROTECTION: "District heating inlet frost protection",
+    PointKey.DHW_MOTOR_STUCK: "Hot water motor stuck",
+    PointKey.HEATING_INLET_SENSOR_FAILURE: "Heating inlet sensor failure",
+    PointKey.HEATING_EXCHANGER_PRIMARY_RETURN_SENSOR_FAILURE: "Heating exchanger primary return sensor failure",
+    PointKey.OUTDOOR_SENSOR_FAILURE: "Outdoor sensor failure",
+    PointKey.HEATING_MOTOR_FAILURE: "Heating motor failure",
+    PointKey.HEATING_HIGH_TEMP_CUTOFF: "Heating high-temperature cut-off",
+    PointKey.HEATING_INLET_FROST_PROTECTION: "Heating inlet frost protection",
+    PointKey.HEATING_PRESSURE_CRITICALLY_LOW: "Heating pressure critically low",
+})
+"""The name of the capture rule of each alarm and warning bit, which is the bit's key."""
+
+PUMP_STATUS = RawAddress("input", 7705)
+"""The register the heating pump's state is guessed to be in. Its point is a guess, read only at
+the Test level, so its rule reads the register itself, which every level can."""
+
+CAPTURE_RULES: Sequence[CaptureRule] = (
+    CaptureRule("fault_code", "Fault code shown", NotEquals(PointKey.ACTIVE_FAULT_CODE, 0)),
+    *(CaptureRule(str(key), name, Equals(key, True)) for key, name in ALARM_RULE_NAMES.items()),
+    CaptureRule("heating_pump", "Heating pump or demand changed",
+                Changed(PointKey.HEATING_PUMP_STATE, PointKey.HEATING_PUMP_DEMAND, PointKey.HEATING_ACTIVE)),
+    CaptureRule("input_7705", "Input register 7705 changed", Changed(PUMP_STATUS)),
+)
+"""When the unit is captured: a fault code shows, an alarm or warning bit comes on, the heating
+pump or what it is asked for changes, or the register guessed to be the pump's state changes.
+Provisional, as capture is."""
+
+
 # ==================================================================================== scan
 
 
@@ -602,6 +648,7 @@ CALEFA = ModbusModel(
     bit_write=None,
     busy=_BUSY,
     answers_within=1.0,  # guess
+    capture_rules=CAPTURE_RULES,
 )
 """The Wavin Calefa II: its points, how often each is read, and how it is talked to over Modbus
 TCP."""
