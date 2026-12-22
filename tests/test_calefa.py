@@ -18,12 +18,15 @@ from wavin_calefa_connect import (
     MAPPING_LIMIT,
     UNITS,
     Area,
+    BlockingSource,
     BoostPumpMode,
     Certainty,
     CirculationState,
     Client,
+    DataValue,
     DhwMode,
     FaultCode,
+    HeatCurveType,
     InvalidValueError,
     Key,
     Labels,
@@ -57,7 +60,7 @@ from wavin_calefa_connect.testing import (
 
 REFERENCE = Path(__file__).parents[1] / "docs" / "calefa-modbus-reference.md"
 TABLES = {"IR": InputRegister, "HR": HoldingRegister, "DI": DiscreteInput}
-LEVELS = {"Verified": Certainty.VERIFIED, "Measured": Certainty.VERIFIED, "Reported": Certainty.REPORTED,
+LEVELS = {"Verified": Certainty.VERIFIED, "Measured": Certainty.REPORTED, "Reported": Certainty.REPORTED,
           "Test": Certainty.INFERRED}
 
 
@@ -119,6 +122,30 @@ def test_a_guess_is_read_only_at_the_test_level() -> None:
     assert not guesses & set(documented.points)
     test, _ = _connected(level=Level.TEST)
     assert guesses <= set(test.points)
+
+
+@pytest.mark.parametrize(("level", "admitted"), [
+    (Level.VERIFIED, {Certainty.VERIFIED}),
+    (Level.DOCUMENTED, {Certainty.VERIFIED, Certainty.REPORTED}),
+    (Level.TEST, set(Certainty)),
+])
+def test_each_level_reads_the_points_of_the_certainties_it_admits(level: Level, admitted: set[Certainty]) -> None:
+    client, _ = _connected(level=level)
+    assert set(client.points) == {point.key for point in POINTS if point.certainty in admitted}
+    assert serial_number(client) and firmware_version(client) == "2.12"
+
+
+@pytest.mark.parametrize(("certainty", "keys"), [
+    (Certainty.VERIFIED, {PointKey.HEAT_CURVE_SUPPLY_MAX, PointKey.HEATING_OFFSET, PointKey.HEAT_CURVE_TYPE,
+                          PointKey.HEATING_HIGH_TEMP_CUTOFF}),
+    (Certainty.REPORTED, {PointKey.HEATING_BLOCKING_SOURCE, PointKey.HEATING_CUTOFF_EXCESS,
+                          PointKey.HEATING_MOTOR_FAILURE}),
+    (Certainty.INFERRED, {PointKey.HEATING_PUMP_STATE, PointKey.HEATING_PUMP_DEMAND, PointKey.HEATING_PUMP_SPEED,
+                          PointKey.DHW_BOOST_PUMP_MODE}),
+])
+def test_a_point_is_as_certain_as_what_was_seen_on_a_unit(certainty: Certainty, keys: set[Key[Any]]) -> None:
+    """Followed the display; read there and named by the manual; guessed, or named two ways."""
+    assert {point.key for point in POINTS if point.key in keys and point.certainty is certainty} == keys
 
 
 def test_every_point_is_at_an_address_the_newest_known_firmware_has() -> None:
@@ -200,6 +227,30 @@ def test_a_change_of_the_alarm_summary_reads_the_alarms() -> None:
         assert point.poll_always and point.poll_rate is PollRate.FAST
         assert point.on_change is not None and point.on_change.targets == ALARM
     assert points[PointKey.DHW_FLOW_SENSOR_FAILURE].labels["kind"] == "alarm"
+
+
+def test_a_change_of_what_blocks_the_heating_reads_the_alarms_while_the_summary_stays_on() -> None:
+    """The simulated unit shows warning 45, so its summary is on before the cut-off trips."""
+    def changed(key: Key[Any], old: DataValue[Any] | None, new: DataValue[Any]) -> None:
+        pass
+
+    async def run() -> None:
+        unit, clock = simulated_unit(), FakeClock()
+        client = create_client_on(SimulatedModbusGateway({1: unit}), clock=clock)
+        await client.connect()
+        keys: list[Key[Any]] = [PointKey.HEATING_BLOCKING_SOURCE, PointKey.HEATING_HIGH_TEMP_CUTOFF]
+        for key in keys:
+            client.subscribe(key, changed)
+        await client.poll()
+        assert _value(client, PointKey.HEATING_HIGH_TEMP_CUTOFF) is False
+        unit.discrete_inputs[7705], unit.input_registers[7707] = 1, 9
+        clock.advance(10)
+        await client.poll()
+        await client.poll()
+        assert _value(client, PointKey.HEATING_BLOCKING_SOURCE) == BlockingSource.HIGH_TEMP_CUTOFF
+        assert _value(client, PointKey.HEATING_HIGH_TEMP_CUTOFF) is True
+
+    asyncio.run(run())
 
 
 def test_every_alarm_bit_whose_meaning_is_known_is_read() -> None:
@@ -387,7 +438,7 @@ def test_temperatures_are_signed_hundredths_and_32767_is_no_reading() -> None:
 
 
 def test_the_values_a_calefa_ii_gave_read_as_their_meaning() -> None:
-    client, _ = _connected()
+    client, _ = _connected(level=Level.TEST)
     assert _value(client, PointKey.LOCATION_NAME) == "Location"
     assert _value(client, PointKey.DHW_MODE) is DhwMode.ECO
     assert _value(client, PointKey.DHW_BOOST_PUMP_MODE) is BoostPumpMode.LOW
@@ -395,7 +446,13 @@ def test_the_values_a_calefa_ii_gave_read_as_their_meaning() -> None:
     assert _value(client, PointKey.MODBUS_MODE) is ModbusMode.READ_WRITE
     assert _value(client, PointKey.DHW_TEMP_SET) == 53.0
     assert _value(client, PointKey.DHW_EXCLUDE_FROM_VACATION) is True
+    assert _value(client, PointKey.HEAT_CURVE_TYPE) is HeatCurveType.UNDERFLOOR
     assert _value(client, PointKey.HEAT_CURVE_SLOPE) == 0.6
+    assert (_value(client, PointKey.DHW_TEMP_MIN), _value(client, PointKey.DHW_TEMP_MAX)) == (30.0, 60.0)
+    assert _value(client, PointKey.HEATING_STOP_OUTDOOR_TEMP) == 19.0
+    assert (_value(client, PointKey.HEATING_CUTOFF_EXCESS), _value(client, PointKey.HEATING_CUTOFF_DELAY)) == (
+        5.0, 2500)
+    assert _value(client, PointKey.HEATING_BLOCKING_SOURCE) == BlockingSource.NONE
     assert _value(client, PointKey.RETURN_LIMITER_MAX_GAIN) == -2.0
     assert _value(client, PointKey.HEATING_PRESSURE) == 0.7
     assert _value(client, PointKey.SYSTEM_WARNING) is True
@@ -524,8 +581,8 @@ def test_a_setting_with_no_known_range_cannot_be_written(key: Key[float]) -> Non
 def test_a_setting_whose_register_has_two_meanings_is_not_written(key: Key[Any]) -> None:
     """The Sentio manual names HR 6527 the boost pump mode, a report on the Calefa II its flow sensor
     type; it names HR 6525 / 6526 the other way round."""
-    client, _ = _connected()
-    assert not client.can_write(key)
+    client, _ = _connected(level=Level.TEST)
+    assert client.has(key) and not client.can_write(key)
 
 
 def test_a_read_only_client_refuses_every_write() -> None:

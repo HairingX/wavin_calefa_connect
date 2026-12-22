@@ -1,5 +1,5 @@
 table,address,value_fw_2_12,meaning,type,level
-DI,1,1,"Aggregated warning, whole unit",bit,Measured
+DI,1,1,"Aggregated warning, whole unit",bit,Verified
 DI,2,0,"Aggregated error, whole unit",bit,Measured
 DI,3,0,,,
 DI,4,0,,,
@@ -25,7 +25,7 @@ DI,7304,1,,,
 DI,7305,0,,,
 DI,7306,0,,,
 DI,7307,0,,,
-DI,7308,1,"Heating pressure critically low, display warning 45",bit,Measured
+DI,7308,1,"Heating pressure critically low, display warning 45",bit,Verified
 DI,7309,0,,,
 DI,7310,0,,,
 DI,7501,1,,,
@@ -42,9 +42,9 @@ DI,7511,1,,,
 DI,7512,1,,,
 DI,7701,0,HS sensor failure (heating inlet),bit,Measured
 DI,7702,0,HR sensor failure (heating exchanger primary return, T1),bit,Measured
-DI,7703,0,"Outdoor sensor failure (on with outdoor temperature missing, 2026-12-19)",bit,Measured
+DI,7703,0,"Outdoor sensor failure (on with outdoor temperature missing, 2026-12-19)",bit,Verified
 DI,7704,0,Heating motor failure,bit,Measured
-DI,7705,0,HTCO error: high temperature cut-off (display code 29),bit,Measured
+DI,7705,0,HTCO error: high temperature cut-off (display code 29),bit,Verified
 DI,7706,0,HS frost protection,bit,Measured
 HR,3,1,Modbus slave address,u16,Verified
 HR,4,0,Baud rate high word (u32 with HR 5),u32,Measured
@@ -81,7 +81,7 @@ HR,34,1024,,,
 HR,35,0,,,
 HR,36,0,,,
 HR,37,1,,,
-HR,38,1900,Heating stop above outdoor temperature (summer shutdown),s16 x0.01 °C,Reported
+HR,38,1900,Heating stop above outdoor temperature (summer shutdown),s16 x0.01 °C,Verified
 HR,39,32767,,,
 HR,40,500,,,
 HR,41,300,,,
@@ -105,14 +105,14 @@ HR,6514,0,"DHW name, 2 chars/register",utf8,Reported
 HR,6515,0,"DHW name, 2 chars/register",utf8,Reported
 HR,6516,0,"DHW name, 2 chars/register",utf8,Reported
 HR,6517,2,"DHW mode (0 schedule, 1 adaptive schedule, 2 eco, 3 comfort)",u16,Measured
-HR,6518,0,"Display access level (16 user, 32 installer)",u16,Measured
+HR,6518,0,"Display access level (16 user, 32 installer)",u16,Verified
 HR,6519,0,Block request (blocks heating and bypass),u16,Measured
-HR,6521,5300,Hot water setpoint (FC06 write reported OK),s16 x0.01 °C,Measured
-HR,6522,4000,Bypass temperature,s16 x0.01 °C,Measured
+HR,6521,5300,Hot water setpoint (FC06 write reported OK),s16 x0.01 °C,Verified
+HR,6522,4000,Bypass temperature,s16 x0.01 °C,Verified
 HR,6523,0,Circulation pump present/enable,u16,Measured
 HR,6524,4500,Circulation temperature,s16 x0.01 °C,Measured
-HR,6525,1,Exclude from vacation / vacation for DHW,u16,Measured
-HR,6526,1,Exclude from standby / allow standby,u16,Measured
+HR,6525,1,Exclude from vacation / vacation for DHW,u16,Test
+HR,6526,1,Exclude from standby / allow standby,u16,Test
 HR,6527,1,Manual: boost pump mode; reported: flow sensor type,u16,Test
 HR,6528,0,,,
 HR,6529,0,"Hot water valve target position, x0.01 %",s16,Reported
@@ -120,21 +120,21 @@ HR,6530,88,,,
 HR,6531,0,Boost pump mode,u16,Reported
 HR,6532,500,,,
 HR,6533,1,,,
-HR,6534,3000,,,
-HR,6535,6000,,,
+HR,6534,3000,Lowest hot water setpoint,s16 x0.01 °C,Measured
+HR,6535,6000,Highest hot water setpoint,s16 x0.01 °C,Measured
 HR,6536,300,,,
 HR,6537,1,,,
 HR,6538,0,,,
 HR,7301,0,,,
 HR,7302,0,Heating valve opening (= IR 7304),s16 x0.01 %,Reported
 HR,7303,0,,,
-HR,7304,0,,,
+HR,7304,0,Heating pump speed?,u16 %,Test
 HR,7305,255,,,
 HR,7306,10,,,
-HR,7501,2300,Selected room setpoint / room mode temperature,s16 x0.01 °C,Reported
-HR,7502,1800,Room preset eco,s16 x0.01 °C,Reported
-HR,7503,2300,Room preset comfort,s16 x0.01 °C,Reported
-HR,7504,2450,Room preset extra comfort,s16 x0.01 °C,Reported
+HR,7501,2300,Selected room setpoint / room mode temperature,s16 x0.01 °C,Verified
+HR,7502,1800,Room preset eco,s16 x0.01 °C,Verified
+HR,7503,2300,Room preset comfort,s16 x0.01 °C,Verified
+HR,7504,2450,Room preset extra comfort,s16 x0.01 °C,Verified
 HR,7505,1,Vacation for heating,u16,Reported
 HR,7506,1600,,,
 HR,7507,600,,,
@@ -156,23 +156,23 @@ HR,7522,32767,,,
 HR,7523,32767,,,
 HR,7524,32767,,,
 HR,7525,32767,,,
-HR,7701,6,"Heat curve slope / manual slope, x0.1 (FC06 write reported OK)",s16 x0.1,Reported
-HR,7702,2,Heat curve type,u16,Reported
+HR,7701,6,"Heat curve slope / manual slope, x0.1 (FC06 write reported OK)",s16 x0.1,Verified
+HR,7702,2,"Heat curve type (0 manual, 2 floor heating)",u16,Verified
 HR,7703,6,"Heat curve slope, second copy?",s16 x0.1,Test
 HR,7704,10,,,
-HR,7705,200,Heat curve parallel shift / heat offset,s16 x0.01 °C,Reported
-HR,7706,2500,Heat curve minimum inlet temperature,s16 x0.01 °C,Reported
-HR,7707,4500,Heat curve maximum inlet temperature,s16 x0.01 °C,Reported
-HR,7708,15,"Regulator P gain, x0.1",s16 x0.1,Reported
-HR,7709,20,Regulator I time,u16,Reported
-HR,7710,500,,,
+HR,7705,200,Heat curve parallel shift / heat offset,s16 x0.01 °C,Verified
+HR,7706,2500,Heat curve minimum inlet temperature,s16 x0.01 °C,Verified
+HR,7707,4500,Heat curve maximum inlet temperature,s16 x0.01 °C,Verified
+HR,7708,15,"Regulator P gain, x0.1",s16 x0.1,Verified
+HR,7709,20,Regulator I time,u16,Verified
+HR,7710,500,High-temperature cut-off: counts from this far above the maximum inlet,s16 x0.01 K,Measured
 HR,7711,0,,,
-HR,7712,2500,,,
-HR,7713,2,Return limiter mode (2 = maximum?),u16,Reported
+HR,7712,2500,High-temperature cut-off: trips at this many K·s,u16,Measured
+HR,7713,2,Return limiter mode (2 = maximum?),u16,Test
 HR,7714,4000,Return limiter minimum limit?,s16 x0.01 °C,Test
 HR,7715,20,"Return limiter gain at minimum?, x0.1",s16 x0.1,Test
-HR,7716,3900,Return limiter maximum temperature,s16 x0.01 °C,Reported
-HR,7717,-20,"Return limiter gain at maximum, signed x0.1",s16 x0.1,Reported
+HR,7716,3900,Return limiter maximum temperature,s16 x0.01 °C,Verified
+HR,7717,-20,"Return limiter gain at maximum, signed x0.1",s16 x0.1,Verified
 HR,7718,0,Return limiter priority over inlet 0/1,u16,Reported
 HR,7719,1,,,
 HR,7720,0,,,
@@ -362,10 +362,10 @@ HR,10187,-1,,,
 HR,10188,-1,,,
 HR,10189,-1,,,
 HR,10190,-1,,,
-IR,1,1,Address space major version,u16,Measured
-IR,2,1,Address space minor version,u16,Measured
+IR,1,1,Address space major version,u16,Verified
+IR,2,1,Address space minor version,u16,Verified
 IR,10,3,"Device type (Calefa II = 3; manual: 1 CCU-208, 2 DHW-201)",u16,Verified
-IR,11,8,Hardware version,u16,Measured
+IR,11,8,Hardware version,u16,Verified
 IR,12,2,Software version major,u16,Verified
 IR,13,12,Software version minor,u16,Verified
 IR,14,1530,Serial number prefix (1530),u16,Verified
@@ -374,7 +374,7 @@ IR,16,,Serial number low word,u32,Measured
 IR,17,,,,
 IR,18,,,,
 IR,19,3960,"Temperature ~32-42 °C, board/internal? (= IR 10008)",s16 x0.01 °C,Test
-IR,20,481,"Outdoor temperature, actual",s16 x0.01 °C,Measured
+IR,20,481,"Outdoor temperature, actual",s16 x0.01 °C,Verified
 IR,21,479,"Outdoor temperature, filtered",s16 x0.01 °C,Reported
 IR,22,479,"Outdoor temperature, averaged",s16 x0.01 °C,Reported
 IR,23,0,,,
@@ -382,15 +382,15 @@ IR,24,3600,,,
 IR,25,0,,,
 IR,26,0,,,
 IR,27,1440,"Uptime, s (updated every 60 s)",u16,Reported
-IR,6502,0,"DHW state (manual: 1 idle 2 heating 3 bypass 4 blocked; reported: 2 idle, 1 tapping)",u16,Reported
+IR,6502,0,"DHW state (manual: 1 idle 2 heating 3 bypass 4 blocked; reported: 2 idle, 1 tapping)",u16,Verified
 IR,6503,0,DHW blocking source,u16,Measured
 IR,6504,0,"Circulation state (0 none, 1 idle, 2 on)",u16,Measured
-IR,6505,4670,Hot water outlet temperature (T4),s16 x0.01 °C,Measured
-IR,6506,4610,District heating inlet temperature (T5),s16 x0.01 °C,Measured
-IR,6507,3780,District heating return (T6),s16 x0.01 °C,Measured
+IR,6505,4670,Hot water outlet temperature (T4),s16 x0.01 °C,Verified
+IR,6506,4610,District heating inlet temperature (T5),s16 x0.01 °C,Verified
+IR,6507,3780,District heating return (T6),s16 x0.01 °C,Verified
 IR,6508,0,Manual: secondary pressure (meaning on Calefa II unclear),s16 x0.01 bar,Test
-IR,6509,3620,Cold water temperature (T3),s16 x0.01 °C,Measured
-IR,6510,0,"Cold water flow, l/h",s16,Reported
+IR,6509,3620,Cold water temperature (T3),s16 x0.01 °C,Verified
+IR,6510,0,"Cold water flow, l/h",s16,Verified
 IR,6511,0,"Hot water valve opening, x0.01 %",s16 x0.01 %,Reported
 IR,6512,3,DHW control mode? (manual: boost pump state),u16,Test
 IR,6513,0,"DHW regulator phase (4 idle, 2-3 tapping)",u16,Reported
@@ -405,7 +405,7 @@ IR,7306,970,,,
 IR,7307,255,,,
 IR,7308,32767,Heating inlet temperature (hc),s16 x0.01 °C,Test
 IR,7309,32767,Heating return temperature (hc),s16 x0.01 °C,Test
-IR,7310,70,"Heating circuit pressure, x0.01 bar (= IR 10009)",s16 x0.01 bar,Reported
+IR,7310,70,"Heating circuit pressure, x0.01 bar (= IR 10009)",s16 x0.01 bar,Verified
 IR,7501,2,,,
 IR,7502,0,,,
 IR,7503,2,,,
@@ -415,15 +415,15 @@ IR,7506,0,,,
 IR,7507,32767,,,
 IR,7508,32767,,,
 IR,7509,32767,,,
-IR,7510,2300,Active room setpoint,s16 x0.01 °C,Reported
+IR,7510,2300,Active room setpoint,s16 x0.01 °C,Verified
 IR,7511,2300,Active room setpoint (copy),s16 x0.01 °C,Reported
-IR,7701,2990,Heating inlet temperature (T2),s16 x0.01 °C,Measured
+IR,7701,2990,Heating inlet temperature (T2),s16 x0.01 °C,Verified
 IR,7702,2590,Heating exchanger primary return (T1),s16 x0.01 °C,Measured
 IR,7703,3932,Heating inlet target (heat curve output),s16 x0.01 °C,Reported
-IR,7704,1,Heating pump demand,u16,Reported
-IR,7705,0,Heating pump status,u16,Reported
+IR,7704,1,Heating pump demand,u16,Test
+IR,7705,0,Heating pump status,u16,Test
 IR,7706,0,"Heating valve opening, x0.01 %",s16 x0.01 %,Reported
-IR,7707,0,,,
+IR,7707,0,Heating blocking source (0 none; 9 high-temperature cut-off),u16,Measured
 IR,7708,0,,,
 IR,7709,0,,,
 IR,7710,0,,,
@@ -1105,7 +1105,7 @@ IR,10666,27430,"Boot time high word, u32 local epoch",u32,Reported
 IR,10667,-5591,Boot time low word,u32,Reported
 IR,10668,1,,,
 IR,10669,1,,,
-IR,10670,45,"Active fault code, as the display shows it (0 none)",u16,Measured
+IR,10670,45,"Active fault code, as the display shows it (0 none)",u16,Verified
 IR,10671,0,"DHW flow, unfiltered (copy of IR 6510)",s16,Reported
 IR,10672,0,,,
 IR,10673,19,,,
@@ -1165,11 +1165,11 @@ IR,10726,0,,,
 IR,10727,1462,"Uptime counter, s",u16,Reported
 IR,10728,-1,,,
 IR,12801,2590,Raw sensor T1 heating exchanger primary return,s16 x0.01 °C,Measured
-IR,12802,3000,Raw sensor T2 heating inlet,s16 x0.01 °C,Measured
-IR,12803,3660,Raw sensor T3 cold water,s16 x0.01 °C,Measured
-IR,12804,4650,Raw sensor T4 hot water outlet,s16 x0.01 °C,Measured
-IR,12805,4590,Raw sensor T5 district heating inlet,s16 x0.01 °C,Measured
-IR,12806,3810,Raw sensor T6 district heating return,s16 x0.01 °C,Measured
+IR,12802,3000,Raw sensor T2 heating inlet,s16 x0.01 °C,Verified
+IR,12803,3660,Raw sensor T3 cold water,s16 x0.01 °C,Verified
+IR,12804,4650,Raw sensor T4 hot water outlet,s16 x0.01 °C,Verified
+IR,12805,4590,Raw sensor T5 district heating inlet,s16 x0.01 °C,Verified
+IR,12806,3810,Raw sensor T6 district heating return,s16 x0.01 °C,Verified
 IR,12807,32767,Raw sensor T7 not connected,s16 x0.01 °C,Measured
 IR,12901,2590,Sensor T1 temperature,s16 x0.01 °C,Reported
 IR,12902,2716,"Sensor T1 ADC count (12-bit, lower = hotter, 4090 open)",s16,Reported
