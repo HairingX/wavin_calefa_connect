@@ -119,6 +119,50 @@ class ModbusMode(IntEnum):
     WRITE_WITH_PASSWORD = 3
 
 
+class HeatCurveType(IntEnum):
+    """Values of the heat curve type register, as the Sentio manual numbers them. Of these, 0 and 2
+    have been read on a Calefa II while its display showed that type."""
+    MANUAL = 0
+    CALCULATED = 1
+    UNDERFLOOR = 2
+    RADIATORS = 3
+
+
+class BlockingSource(IntEnum):
+    """What blocks the heating, as the Sentio manual numbers it.
+
+    On a Calefa II, 0 has been read while nothing blocked, 9 while the display said the
+    high-temperature cut-off blocked, and 4 while hot water ran for a long time. The unit may give
+    codes not listed here. A name never changes: applications show and match it.
+    """
+    NONE = 0
+    UNKNOWN_SOURCE = 1
+    """The unit itself does not know the source."""
+    CONTACT = 2
+    FLOOR_TEMP = 3
+    LOW_ENERGY = 4
+    AIR_TEMP = 5
+    DEW_POINT = 6
+    OUTDOOR_TEMP = 7
+    FAULT = 8
+    HIGH_TEMP_CUTOFF = 9
+    PERIODIC_ACTIVATION = 10
+    BMS = 11
+    DEADBAND = 12
+    DRYING = 13
+    HEATING_COOLING_MODE = 14
+    INSUFFICIENT_DEMAND = 15
+    COOLDOWN_PERIOD = 16
+    SOURCE_NOT_RELEASED = 17
+    ROOM_MODE = 18
+    SYSTEM_INITIALIZING = 19
+    SYSTEM_SHUTTING_DOWN = 20
+    NO_OUTPUT = 21
+    FIRST_OPEN_ACTIVATION = 22
+    ROOM_WITHOUT_TEMP_SOURCE = 23
+    ELEMENTS_BLOCKED = 24
+
+
 class FaultCode(IntEnum):
     """The codes the display shows for a fault, which the active fault code register holds.
 
@@ -232,6 +276,10 @@ class PointKey:
     DHW_BLOCK_REQUEST = Key("dhw_block_request", bool)
     """Whether heating and bypass are blocked."""
     DHW_TEMP_SET = Key("dhw_temp_set", float)
+    DHW_TEMP_MIN = Key("dhw_temp_min", float)
+    """The lowest hot water setpoint the display lets a user choose."""
+    DHW_TEMP_MAX = Key("dhw_temp_max", float)
+    """The highest hot water setpoint the display lets a user choose."""
     DHW_BYPASS_TEMP = Key("dhw_bypass_temp", float)
     DHW_CIRCULATION_PUMP_PRESENT = Key("dhw_circulation_pump_present", bool)
     DHW_CIRCULATION_INLET_TEMP = Key("dhw_circulation_inlet_temp", float)
@@ -270,9 +318,19 @@ class PointKey:
     """The district heating side of the heating exchanger, on its way back (T1)."""
     HEATING_SUPPLY_TEMP_TARGET = Key("heating_supply_temp_target", float)
     """What the heat curve asks the inlet to be."""
+    HEATING_BLOCKING_SOURCE = Key("heating_blocking_source", int)
+    """What keeps the heating from running, 0 for nothing; `BlockingSource` names those known."""
     HEATING_PUMP_DEMAND = Key("heating_pump_demand", int)
     HEATING_PUMP_STATE = Key("heating_pump_state", int)
+    HEATING_PUMP_SPEED = Key("heating_pump_speed", int)
     HEATING_VALVE_POSITION = Key("heating_valve_position", float)
+    HEATING_STOP_OUTDOOR_TEMP = Key("heating_stop_outdoor_temp", float)
+    """The heating stops while it is warmer than this outdoors."""
+    HEATING_CUTOFF_EXCESS = Key("heating_cutoff_excess", float)
+    """How far above the maximum inlet temperature the high-temperature cut-off starts to count."""
+    HEATING_CUTOFF_DELAY = Key("heating_cutoff_delay", int)
+    """The kelvin-seconds above that at which the high-temperature cut-off trips."""
+    HEAT_CURVE_TYPE = Key("heat_curve_type", HeatCurveType)
     HEAT_CURVE_SLOPE = Key("heat_curve_slope", float)
     HEATING_OFFSET = Key("heating_offset", float)
     HEAT_CURVE_SUPPLY_MIN = Key("heat_curve_supply_min", float)
@@ -372,9 +430,10 @@ def _tenths(key: Key[float], read: HoldingRegister, *, certainty: Certainty, wri
 
 
 def _alarm(key: Key[bool], read: DiscreteInput) -> Point[bool]:
-    """An alarm bit: read rarely by itself, and at once whenever the unit's summary changes."""
+    """An alarm bit: read rarely by itself, and at once whenever the unit's summary or what blocks
+    its heating changes. It is verified once it has been read on while its fault showed."""
     return Point(key, read=read, data_type=DataType.BOOL, poll_rate=PollRate.RARE, labels={"kind": _ALARM_KIND},
-                 certainty=Certainty.VERIFIED)
+                 certainty=Certainty.VERIFIED if key in _ALARMS_SEEN_ON else Certainty.REPORTED)
 
 
 def _fault_code(key: Key[int], read: InputRegister) -> Point[int]:
@@ -385,12 +444,15 @@ def _fault_code(key: Key[int], read: InputRegister) -> Point[int]:
                  labels={"kind": _ALARM_KIND}, certainty=Certainty.VERIFIED)
 
 
-def _summary(key: Key[bool], read: DiscreteInput) -> Point[bool]:
+def _summary(key: Key[bool], read: DiscreteInput, *, certainty: Certainty) -> Point[bool]:
     """One of the unit's two aggregated alarm bits, kept current since its change sets off reading
     every alarm bit that is subscribed to."""
     return Point(key, read=read, data_type=DataType.BOOL, poll_rate=PollRate.FAST, poll_always=True,
-                 on_change=Refresh(ALARM), certainty=Certainty.VERIFIED)
+                 on_change=Refresh(ALARM), certainty=certainty)
 
+
+_ALARMS_SEEN_ON = frozenset({PointKey.OUTDOOR_SENSOR_FAILURE, PointKey.HEATING_HIGH_TEMP_CUTOFF,
+                             PointKey.HEATING_PRESSURE_CRITICALLY_LOW})
 
 _VERIFIED = Certainty.VERIFIED
 _REPORTED = Certainty.REPORTED
@@ -410,24 +472,24 @@ LOCATION: list[Point[Any]] = [
     Point(PointKey.SERIAL_NUMBER, read=InputRegister(15), data_type=DataType.UINT32,
           valid_raw=range(0, 0xFFFFFFFF), poll_rate=PollRate.STATIC, certainty=_VERIFIED),
     _hundredths(PointKey.OUTDOOR_TEMP, InputRegister(20), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
-    _hundredths(PointKey.OUTDOOR_TEMP_FILTERED, InputRegister(21), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
-    _hundredths(PointKey.OUTDOOR_TEMP_AVERAGED, InputRegister(22), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
-    _number(PointKey.MODBUS_MODE, HoldingRegister(6), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _hundredths(PointKey.OUTDOOR_TEMP_FILTERED, InputRegister(21), poll_rate=PollRate.MEDIUM, certainty=_REPORTED),
+    _hundredths(PointKey.OUTDOOR_TEMP_AVERAGED, InputRegister(22), poll_rate=PollRate.MEDIUM, certainty=_REPORTED),
+    _number(PointKey.MODBUS_MODE, HoldingRegister(6), poll_rate=PollRate.SLOW, certainty=_REPORTED),
     Point(PointKey.LOCATION_NAME, read=HoldingRegister(10), data_type=DataType.string(16), poll_rate=PollRate.STATIC,
           certainty=_VERIFIED),
     _flag(PointKey.STANDBY_ENABLE, HoldingRegister(26), write=HoldingRegister(26), poll_rate=PollRate.SLOW,
-          certainty=_VERIFIED),
+          certainty=_REPORTED),
     _flag(PointKey.VACATION_ENABLE, HoldingRegister(27), write=HoldingRegister(27), poll_rate=PollRate.SLOW,
-          certainty=_VERIFIED),
-    _summary(PointKey.SYSTEM_WARNING, DiscreteInput(1)),
-    _summary(PointKey.SYSTEM_ERROR, DiscreteInput(2)),
+          certainty=_REPORTED),
+    _summary(PointKey.SYSTEM_WARNING, DiscreteInput(1), certainty=_VERIFIED),
+    _summary(PointKey.SYSTEM_ERROR, DiscreteInput(2), certainty=_REPORTED),
     _fault_code(PointKey.ACTIVE_FAULT_CODE, InputRegister(10670)),
 ]
 
 DHW: list[Point[Any]] = [
     _number(PointKey.DHW_STATE, InputRegister(6502), poll_rate=PollRate.FAST, certainty=_VERIFIED),
-    _number(PointKey.DHW_BLOCKING_SOURCE, InputRegister(6503), poll_rate=PollRate.FAST, certainty=_VERIFIED),
-    _number(PointKey.DHW_CIRCULATION_STATE, InputRegister(6504), poll_rate=PollRate.FAST, certainty=_VERIFIED),
+    _number(PointKey.DHW_BLOCKING_SOURCE, InputRegister(6503), poll_rate=PollRate.FAST, certainty=_REPORTED),
+    _number(PointKey.DHW_CIRCULATION_STATE, InputRegister(6504), poll_rate=PollRate.FAST, certainty=_REPORTED),
     _hundredths(PointKey.DHW_TEMP, InputRegister(6505), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
     _hundredths(PointKey.DHW_SOURCE_INLET_TEMP, InputRegister(6506), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
     _hundredths(PointKey.DHW_SOURCE_RETURN_TEMP, InputRegister(6507), poll_rate=PollRate.MEDIUM,
@@ -437,25 +499,27 @@ DHW: list[Point[Any]] = [
           valid_raw=range(0, 0xFFFF), poll_rate=PollRate.FAST, unit=Unit.LITERS_PER_HOUR, certainty=_VERIFIED),
     _hundredths(PointKey.DHW_VALVE_POSITION, InputRegister(6511), poll_rate=PollRate.FAST, unit=Unit.PERCENT,
                 certainty=_REPORTED),
-    _number(PointKey.DHW_BOOST_PUMP_STATE, InputRegister(6512), poll_rate=PollRate.FAST, certainty=_VERIFIED),
+    _number(PointKey.DHW_BOOST_PUMP_STATE, InputRegister(6512), poll_rate=PollRate.FAST, certainty=_INFERRED),
     _number(PointKey.DHW_REGULATOR_PHASE, InputRegister(6513), poll_rate=PollRate.FAST, certainty=_REPORTED),
     _number(PointKey.DHW_MODE, HoldingRegister(6517), write=HoldingRegister(6517), poll_rate=PollRate.SLOW,
-            certainty=_VERIFIED),
+            certainty=_REPORTED),
     _number(PointKey.DHW_ACCESS_LEVEL, HoldingRegister(6518), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
     _flag(PointKey.DHW_BLOCK_REQUEST, HoldingRegister(6519), write=HoldingRegister(6519), poll_rate=PollRate.SLOW,
-          certainty=_VERIFIED),
+          certainty=_REPORTED),
     _hundredths(PointKey.DHW_TEMP_SET, HoldingRegister(6521), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _hundredths(PointKey.DHW_TEMP_MIN, HoldingRegister(6534), poll_rate=PollRate.SLOW, certainty=_REPORTED),
+    _hundredths(PointKey.DHW_TEMP_MAX, HoldingRegister(6535), poll_rate=PollRate.SLOW, certainty=_REPORTED),
     _hundredths(PointKey.DHW_BYPASS_TEMP, HoldingRegister(6522), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
     _flag(PointKey.DHW_CIRCULATION_PUMP_PRESENT, HoldingRegister(6523), poll_rate=PollRate.SLOW,
-          certainty=_VERIFIED),
+          certainty=_REPORTED),
     _hundredths(PointKey.DHW_CIRCULATION_INLET_TEMP, HoldingRegister(6524), poll_rate=PollRate.SLOW,
-                certainty=_VERIFIED),
+                certainty=_REPORTED),
     # Not written: a report on the Calefa II names HR 6525 / 6526 the other way round.
-    _flag(PointKey.DHW_EXCLUDE_FROM_VACATION, HoldingRegister(6525), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
-    _flag(PointKey.DHW_EXCLUDE_FROM_STANDBY, HoldingRegister(6526), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _flag(PointKey.DHW_EXCLUDE_FROM_VACATION, HoldingRegister(6525), poll_rate=PollRate.SLOW, certainty=_INFERRED),
+    _flag(PointKey.DHW_EXCLUDE_FROM_STANDBY, HoldingRegister(6526), poll_rate=PollRate.SLOW, certainty=_INFERRED),
     # Not written: the Sentio manual names HR 6527 the boost pump mode, a report on the Calefa II its
     # flow sensor type.
-    _number(PointKey.DHW_BOOST_PUMP_MODE, HoldingRegister(6527), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _number(PointKey.DHW_BOOST_PUMP_MODE, HoldingRegister(6527), poll_rate=PollRate.SLOW, certainty=_INFERRED),
     *(_alarm(key, DiscreteInput(address)) for address, key in enumerate((
         PointKey.DHW_LOW_ENERGY, PointKey.DHW_TEMP_HIGH, PointKey.DHW_MOTOR_FAILURE,
         PointKey.DHW_SOURCE_INLET_SENSOR_FAILURE, PointKey.DHW_SOURCE_RETURN_SENSOR_FAILURE,
@@ -483,43 +547,55 @@ RETURN_LIMITER_LIMITS = Limits(30.0, 85.0)
 ROOM: list[Point[Any]] = [
     _hundredths(PointKey.ROOM_TEMP_SET, HoldingRegister(7501), write=HoldingRegister(7501),
                 limits=ROOM_TEMP_LIMITS, on_write=Refresh(Labels(group=ROOM_TARGET)),
-                poll_rate=PollRate.SLOW, certainty=_REPORTED),
+                poll_rate=PollRate.SLOW, certainty=_VERIFIED),
     *(_hundredths(key, HoldingRegister(address), write=HoldingRegister(address), limits=ROOM_TEMP_LIMITS,
-                  on_write=Refresh(Labels(group=ROOM_TARGET)), poll_rate=PollRate.SLOW, certainty=_REPORTED)
+                  on_write=Refresh(Labels(group=ROOM_TARGET)), poll_rate=PollRate.SLOW, certainty=_VERIFIED)
       for address, key in enumerate((PointKey.ROOM_TEMP_ECO, PointKey.ROOM_TEMP_COMFORT,
                                      PointKey.ROOM_TEMP_EXTRA_COMFORT), start=7502)),
     _hundredths(PointKey.ROOM_TEMP_TARGET_ACTIVE, InputRegister(7510), poll_rate=PollRate.MEDIUM,
-                certainty=_REPORTED, group=ROOM_TARGET),
+                certainty=_VERIFIED, group=ROOM_TARGET),
 ]
 
 HEATING: list[Point[Any]] = [
     _flag(PointKey.HEATING_ACTIVE, InputRegister(7301), poll_rate=PollRate.FAST, certainty=_REPORTED),
     _hundredths(PointKey.HEATING_PRESSURE, InputRegister(7310), poll_rate=PollRate.MEDIUM, unit=Unit.BAR,
-                certainty=_REPORTED),
+                certainty=_VERIFIED),
     _hundredths(PointKey.HEATING_SUPPLY_TEMP, InputRegister(7701), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED),
     _hundredths(PointKey.HEATING_EXCHANGER_PRIMARY_RETURN_TEMP, InputRegister(7702), poll_rate=PollRate.MEDIUM,
-                certainty=_VERIFIED),
+                certainty=_REPORTED),
     _hundredths(PointKey.HEATING_SUPPLY_TEMP_TARGET, InputRegister(7703), poll_rate=PollRate.MEDIUM,
                 certainty=_REPORTED, group=INLET_TARGET),
+    # The alarm summary stays on while another warning shows; a cut-off then changes only this.
+    Point(PointKey.HEATING_BLOCKING_SOURCE, read=InputRegister(7707), data_type=DataType.UINT16,
+          valid_raw=range(0, 0xFF), poll_rate=PollRate.FAST, on_change=Refresh(ALARM), certainty=_REPORTED),
     _number(PointKey.HEATING_PUMP_DEMAND, InputRegister(7704), poll_rate=PollRate.FAST, certainty=_INFERRED),
     _number(PointKey.HEATING_PUMP_STATE, InputRegister(7705), poll_rate=PollRate.FAST, certainty=_INFERRED),
+    _number(PointKey.HEATING_PUMP_SPEED, HoldingRegister(7304), poll_rate=PollRate.FAST, maximum=100,
+            unit=Unit.PERCENT, certainty=_INFERRED),
     _hundredths(PointKey.HEATING_VALVE_POSITION, InputRegister(7706), poll_rate=PollRate.FAST, unit=Unit.PERCENT,
                 certainty=_REPORTED),
-    _tenths(PointKey.HEAT_CURVE_SLOPE, HoldingRegister(7701), write=HoldingRegister(7701),
-            limits=HEAT_CURVE_SLOPE_LIMITS, certainty=_REPORTED),
-    _hundredths(PointKey.HEATING_OFFSET, HoldingRegister(7705), poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    *(_hundredths(key, HoldingRegister(address), write=HoldingRegister(address), limits=HEAT_CURVE_SUPPLY_LIMITS,
-                  on_write=Refresh(Labels(group=INLET_TARGET)), poll_rate=PollRate.SLOW, certainty=_REPORTED)
-      for address, key in ((7706, PointKey.HEAT_CURVE_SUPPLY_MIN), (7707, PointKey.HEAT_CURVE_SUPPLY_MAX))),
-    _tenths(PointKey.HEATING_REGULATOR_P_GAIN, HoldingRegister(7708), certainty=_REPORTED),
-    _number(PointKey.HEATING_REGULATOR_I_TIME, HoldingRegister(7709), poll_rate=PollRate.SLOW,
+    _hundredths(PointKey.HEATING_STOP_OUTDOOR_TEMP, HoldingRegister(38), poll_rate=PollRate.SLOW,
+                certainty=_VERIFIED),
+    _hundredths(PointKey.HEATING_CUTOFF_EXCESS, HoldingRegister(7710), poll_rate=PollRate.SLOW,
+                certainty=_REPORTED),
+    _number(PointKey.HEATING_CUTOFF_DELAY, HoldingRegister(7712), poll_rate=PollRate.SLOW,
             maximum=0xFFFE, certainty=_REPORTED),
+    _number(PointKey.HEAT_CURVE_TYPE, HoldingRegister(7702), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _tenths(PointKey.HEAT_CURVE_SLOPE, HoldingRegister(7701), write=HoldingRegister(7701),
+            limits=HEAT_CURVE_SLOPE_LIMITS, certainty=_VERIFIED),
+    _hundredths(PointKey.HEATING_OFFSET, HoldingRegister(7705), poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    *(_hundredths(key, HoldingRegister(address), write=HoldingRegister(address), limits=HEAT_CURVE_SUPPLY_LIMITS,
+                  on_write=Refresh(Labels(group=INLET_TARGET)), poll_rate=PollRate.SLOW, certainty=_VERIFIED)
+      for address, key in ((7706, PointKey.HEAT_CURVE_SUPPLY_MIN), (7707, PointKey.HEAT_CURVE_SUPPLY_MAX))),
+    _tenths(PointKey.HEATING_REGULATOR_P_GAIN, HoldingRegister(7708), certainty=_VERIFIED),
+    _number(PointKey.HEATING_REGULATOR_I_TIME, HoldingRegister(7709), poll_rate=PollRate.SLOW,
+            maximum=0xFFFE, certainty=_VERIFIED),
     _number(PointKey.RETURN_LIMITER_MODE, HoldingRegister(7713), poll_rate=PollRate.SLOW, certainty=_INFERRED),
     _hundredths(PointKey.RETURN_LIMITER_MIN_TEMP, HoldingRegister(7714), poll_rate=PollRate.SLOW,
                 certainty=_INFERRED),
     _hundredths(PointKey.RETURN_LIMITER_MAX_TEMP, HoldingRegister(7716), write=HoldingRegister(7716),
-                limits=RETURN_LIMITER_LIMITS, poll_rate=PollRate.SLOW, certainty=_REPORTED),
-    _tenths(PointKey.RETURN_LIMITER_MAX_GAIN, HoldingRegister(7717), certainty=_REPORTED),
+                limits=RETURN_LIMITER_LIMITS, poll_rate=PollRate.SLOW, certainty=_VERIFIED),
+    _tenths(PointKey.RETURN_LIMITER_MAX_GAIN, HoldingRegister(7717), certainty=_VERIFIED),
     _flag(PointKey.RETURN_LIMITER_PRIORITY, HoldingRegister(7718), write=HoldingRegister(7718),
           poll_rate=PollRate.SLOW, certainty=_REPORTED),
     *(_alarm(key, DiscreteInput(address)) for address, key in enumerate((
@@ -531,7 +607,9 @@ HEATING: list[Point[Any]] = [
 ]
 
 THERMISTORS: list[Point[Any]] = [
-    _hundredths(key, InputRegister(address), poll_rate=PollRate.MEDIUM, certainty=_VERIFIED)
+    _hundredths(key, InputRegister(address), poll_rate=PollRate.MEDIUM,
+                # T1 and T7 are not among the temperatures compared with the unit.
+                certainty=_REPORTED if address in (12801, 12807) else _VERIFIED)
     for address, key in enumerate((
         PointKey.THERMISTOR_T1_TEMP, PointKey.THERMISTOR_T2_TEMP, PointKey.THERMISTOR_T3_TEMP,
         PointKey.THERMISTOR_T4_TEMP, PointKey.THERMISTOR_T5_TEMP, PointKey.THERMISTOR_T6_TEMP,

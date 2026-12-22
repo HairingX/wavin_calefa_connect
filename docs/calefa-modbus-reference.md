@@ -27,7 +27,12 @@ out.
 | Verified | Read on a Calefa II, and the meaning checked against the unit (its display, a draw of hot water, a change of a setting). |
 | Measured | Read on a Calefa II; the meaning comes from the Sentio manual or a report, and is not yet checked against the unit. |
 | Reported | Reported online by an owner of a Calefa II DHW-212 V ITC on firmware 2.12, read over the RS-485 port; not read by us. |
-| Test | A guess. |
+| Test | A guess, or sources that disagree on what the register holds. |
+
+The library has three levels, which its `Certainty` names and `Level` chooses between. Verified is
+`VERIFIED`; Measured and Reported are both `REPORTED`, "documented"; Test is `INFERRED`. A value is
+raised to Verified only when it has been seen to follow the unit's display, a draw of water or a
+change of a setting, and an alarm bit only when it has been read on while its fault showed.
 
 ## The units this is based on
 
@@ -87,7 +92,7 @@ ranges near the known blocks were scanned.
 | HR 26 / 27 | Standby / Vacation | 0 / 0 | Measured |
 | HR 28-29 | Clock, uint32 epoch in local time, not UTC | | Reported |
 | HR 32 | Time zone offset, s | 3600 | Reported; consistent |
-| HR 38 | Heating stops above this outdoor temperature | 19.00 °C | Reported |
+| HR 38 | Heating stops above this outdoor temperature | 19.00 °C, as the display shows | Verified |
 
 ## Hot water (DHW block, 65xx)
 
@@ -95,40 +100,41 @@ These follow the Sentio manual's DHW 201 block unless noted.
 
 | Address | Meaning | Value read | Level |
 |---|---|---|---|
-| IR 6502 | State. Manual: 1 idle, 2 heating (tapping), 3 bypass, 4 blocked. Reported on the Calefa II: 2 idle, 1 tapping. | 0 | Measured; Reported meaning differs from the manual |
+| IR 6502 | State. Manual: 1 idle, 2 heating (tapping), 3 bypass, 4 blocked. Reported on the Calefa II: 2 idle, 1 tapping. | 0 idle, 1 while hot water runs | Verified for 0 and 1, which differ from the manual |
 | IR 6503 | Blocking source | 0 | Measured |
 | IR 6504 | Circulation state: 0 none, 1 idle, 2 on | 0 | Measured |
-| IR 6505 | Hot water outlet temperature (T4) | 33.70-33.80 °C idle | Measured; Reported |
-| IR 6506 | District heating inlet temperature (T5) | 57.20 °C | Measured; Reported |
-| IR 6507 | District heating return (T6) | 34.00 °C | Measured; Reported |
+| IR 6505 | Hot water outlet temperature (T4) | 33.70-33.80 °C idle | Verified by a draw of hot water; Reported |
+| IR 6506 | District heating inlet temperature (T5) | 57.20 °C | Verified by a draw of hot water; Reported |
+| IR 6507 | District heating return (T6) | 34.00 °C | Verified by a draw of hot water; Reported |
 | IR 6508 | Manual: pressure of the secondary system | 90 | Test (the reported heating pressure is IR 7310) |
-| IR 6509 | Cold water temperature (T3); warms up inside the unit when no water runs | 38.50 °C idle | Measured; Reported |
-| IR 6510 | Cold water flow, l/h (about 405 while a tap runs, 0 otherwise) | 0 | Measured; Reported |
+| IR 6509 | Cold water temperature (T3); warms up inside the unit when no water runs | 38.50 °C idle | Verified by a draw of hot water; Reported |
+| IR 6510 | Cold water flow, l/h (about 405 while a tap runs, 0 otherwise) | 0 | Verified by a draw of hot water; Reported |
 | IR 6511 | Hot water valve opening, x 0.01 % | 0 | Reported |
-| IR 6512 | Manual: boost pump state | 3 | Measured (3 is not in the manual's list) |
+| IR 6512 | Manual: boost pump state | 3 | Test (3 is not in the manual's list) |
 | IR 6513 | Regulator phase (4 idle, 2 then 3 while tapping) | 0 | Reported |
 | IR 6514 | Constant | 1050 (another unit: 830) | Test |
 | DI 6503-6512 | Manual: low energy, temp high, motor failure, DHI/DHO/DHW/DCW sensor failures, pressure high/low/critical low | all off | Measured |
 | DI 6513-6517 | Reported on the Calefa II: no secondary pressure, pressure sensor failure, flow sensor failure, DHI frost protection, DHW motor stuck. The manual has flow sensor failure at 6513 and nothing after it. | all off | Measured |
 | HR 6501-6516 | Name | | Reported |
 | HR 6517 | Mode: 0 schedule, 1 adaptive schedule, 2 eco, 3 comfort | 2 | Measured |
-| HR 6518 | Display access level (16 user, 32 installer) | 32 | Measured |
+| HR 6518 | Display access level (16 user, 32 installer) | 32 | Verified |
 | HR 6519 | Block request (blocks heating and bypass) | 0 | Measured |
-| HR 6521 | Hot water setpoint; FC06 write tested by the reporter | 53.00 °C | Measured; Reported |
-| HR 6522 | Bypass temperature | 40.00 °C | Measured |
+| HR 6521 | Hot water setpoint; FC06 write tested by the reporter | 53.00 °C | Verified; Reported |
+| HR 6522 | Bypass temperature | 40.00 °C | Verified |
 | HR 6523 | Circulation pump present | 0 | Measured |
 | HR 6524 | Circulation inlet temperature | 45.00 °C | Measured |
-| HR 6525 / 6526 | Exclude from vacation / standby | 1 / 1 | Measured |
-| HR 6527 | Boost pump mode | 1 | Measured |
-| HR 6528-6538 | Not in the manual (6529: hot water valve target position, x 0.01 %) | 6530 = 88, 6532 = 500, 6534 = 3000, 6535 = 6000, 6536 = 300 | Reported / Test |
+| HR 6525 / 6526 | Exclude from vacation / standby | 1 / 1 | Test (the manual and the report disagree) |
+| HR 6527 | Boost pump mode | 1, while the display said there is no boost pump | Test (the manual and the report disagree) |
+| HR 6534 / 6535 | Lowest and highest hot water setpoint; not in the manual | 30.00 / 60.00 °C, as the display shows | Measured |
+| HR 6528-6533, 6536-6538 | Not in the manual (6529: hot water valve target position, x 0.01 %) | 6530 = 88, 6532 = 500, 6536 = 300 | Reported / Test |
 
 ## Room settings (75xx)
 
 | Address | Meaning | Value read | Level |
 |---|---|---|---|
-| HR 7501 | Selected room setpoint. FC06 write tested by the reporter, and by us over TCP: 22.00 showed in IR 7510 within a second and lowered the heating inlet target (IR 7703) from 36.99 to 35.79 °C; 23.00 put both back | 23.00 | Reported; write tested over TCP |
-| HR 7502 / 7503 / 7504 | Presets eco / comfort / extra comfort | 18.00 / 23.00 / 24.50 | Reported |
-| IR 7510 / 7511 | Active room setpoint | 23.00 / 23.00 | Reported |
+| HR 7501 | Selected room setpoint. FC06 write tested by the reporter, and by us over TCP: 22.00 showed in IR 7510 within a second and lowered the heating inlet target (IR 7703) from 36.99 to 35.79 °C; 23.00 put both back | 23.00 | Verified; write tested over TCP |
+| HR 7502 / 7503 / 7504 | Presets eco / comfort / extra comfort | 18.00 / 23.00 / 24.50, as the display shows | Verified |
+| IR 7510 / 7511 | Active room setpoint; 7510 followed a write of HR 7501 | 23.00 / 23.00 | Verified (7510); Reported (7511) |
 | DI 7501-7512 | Unknown; all on | all on | Test |
 
 ## Heating circuit (73xx, 77xx)
@@ -139,31 +145,34 @@ This is not the layout of the Sentio manual's ITC or HCC blocks.
 |---|---|---|---|
 | IR 7301 | Heating active (1/0) | 1 (2.6), 0 (2.12) | Reported |
 | IR 7304 | Heating valve opening / heat demand, x 0.01 % (same as IR 7706 and HR 7302) | 9522 | Reported |
-| IR 7310 | Heating circuit pressure, x 0.01 bar (matches the display) | 0.60 bar right after the update | Reported |
-| IR 7701 | Heating inlet temperature (T2) | 34.20-35.40 °C | Measured; Reported |
+| IR 7310 | Heating circuit pressure, x 0.01 bar (matches the display) | 0.60 bar right after the update | Verified |
+| IR 7701 | Heating inlet temperature (T2) | 34.20-35.40 °C | Verified; Reported |
 | IR 7702 | Heating exchanger primary return (T1). The radiator / floor return has no sensor. | 26.60-28.50 °C | Measured; Reported |
 | IR 7703 | Heating inlet target (heat curve output) | 39.46 °C on 2.6; `32767` right after the update, while the outdoor temperature was missing | Reported |
-| IR 7704 / 7705 | Pump demand / state | 1 / 1 | Test |
+| IR 7704 / 7705 | Pump demand / state | 1 / 1; 255 / 0 while the high-temperature cut-off had stopped the heating, when the display showed the pump off; 0 / 0 while hot water ran for a long time | Test |
+| HR 7304 (also 7303, 10015) | Pump speed, %: they go to 0 and back in the same read as IR 7705 | 95 (100, 9500) | Test |
+| IR 7707 (also 7502, 7504, 7506) | What blocks the heating. The codes are those of the Sentio manual: 9 is its high-temperature cut-off, 4 its low energy | 0; 9 while the display said the high-temperature cut-off blocked; 4 while hot water ran for a long time | Measured: 0 and 9 are checked against the display, no other code |
 | IR 7706 | Heating valve opening, x 0.01 % | 9527 | Reported |
-| HR 7701 | Heat curve slope, x 0.1; FC06 write tested by the reporter | 6 (0.6) | Reported; matches the factory floor-heating curve |
+| HR 7701 | Heat curve slope, x 0.1; FC06 write tested by the reporter | 6 (0.6), as the display shows | Verified |
 | HR 7703 | Second copy of the slope | 10 on 2.6, 6 on 2.12 | Reported |
-| HR 7705 | Heating offset (radiator) | 200 (2.00 °C) | Reported |
-| HR 7706 | Heat curve minimum inlet temperature | 31.00 °C on 2.6, 25.00 °C (the factory value) right after the update | Reported |
-| HR 7707 | Heat curve maximum inlet temperature | 45.00 °C | Reported |
-| HR 7708 / 7709 | Regulator P gain x 0.1 / I time | 15 / 20 | Reported |
+| HR 7705 | Heating offset, the display's parallel shift; it went from 0 to 200 as the display was set to +2 | 200 (2.00 °C) | Verified |
+| HR 7706 | Heat curve minimum inlet temperature | 31.00 °C on 2.6, 25.00 °C (the factory value) right after the update, as the display shows | Verified |
+| HR 7707 | Heat curve maximum inlet temperature; the display follows a write over TCP, and the register a change on the display | 45.00 °C | Verified |
+| HR 7708 / 7709 | Regulator P gain x 0.1 / I time | 15 / 20, as the display shows (1.5 and 20) | Verified |
+| HR 7710 / 7712 | High-temperature cut-off: how far above the maximum inlet it counts from, x 0.01 K, and the K·s at which it trips. The display shows 5 and 2500, and the cut-off tripped at about 2,480 K·s above maximum + 5 K | 500 / 2500 | Measured |
 | HR 7713 | Return limiter mode (2 maximum?) | 2 | Test |
 | HR 7714 / 7715 | Return limiter minimum limit / gain? | 40.00 / 20 | Test |
-| HR 7716 | Return limiter maximum temperature | 39.00 °C | Reported |
-| HR 7717 | Return limiter gain at the maximum, signed x 0.1 | -20 (-2.0) | Reported |
+| HR 7716 | Return limiter maximum temperature | 39.00 °C, as the display shows | Verified |
+| HR 7717 | Return limiter gain at the maximum, signed x 0.1 | -20 (-2.0), as the display shows | Verified |
 | HR 7718 | Return limiter priority over inlet temperature, 0 off / 1 on | 0 | Reported |
 | DI 7701 | Heating inlet sensor failure (HS) | off | Measured |
 | DI 7702 | Heating exchanger primary return sensor failure (HR, T1) | off | Measured |
-| DI 7703 | Outdoor sensor failure | on right after the update, while the outdoor temperature was missing; off once it was back | Measured |
+| DI 7703 | Outdoor sensor failure | on right after the update, while the outdoor temperature was missing; off once it was back | Verified |
 | DI 7704 | Heating motor failure | off | Measured |
-| DI 7705 | High-temperature cut-off (HTCO), the display's code 29 | off | Measured |
+| DI 7705 | High-temperature cut-off (HTCO), the display's code 29 | off; on while the display said the high-temperature cut-off blocked the heating | Verified |
 | DI 7706 | Heating inlet frost protection | off | Measured |
-| DI 7308 | Heating pressure critically low, the display's warning 45 | on while IR 7310 read 0.7 bar, off at 0.8 bar | Measured |
-| HR 7702 | Heat curve type | 2 | Reported |
+| DI 7308 | Heating pressure critically low, the display's warning 45 | on while IR 7310 read 0.7 bar, off at 0.8 bar | Verified |
+| HR 7702 | Heat curve type: 0 manual, 2 floor heating; the Sentio manual adds 1 calculated and 3 radiators | 2, then 0 as the type was changed on the display | Verified |
 
 The heating hysteresis and offset in the display change no register.
 
@@ -217,45 +226,47 @@ TCP.
 
 | Key | Register | Level | Written, range |
 |---|---|---|---|
-| `datapoint_major` | IR 1 | Measured |  |
-| `datapoint_minor` | IR 2 | Measured |  |
+| `datapoint_major` | IR 1 | Verified |  |
+| `datapoint_minor` | IR 2 | Verified |  |
 | `device_type` | IR 10 | Verified |  |
-| `hardware_major` | IR 11 | Measured |  |
+| `hardware_major` | IR 11 | Verified |  |
 | `software_major` | IR 12 | Verified |  |
 | `software_minor` | IR 13 | Verified |  |
 | `serial_number_prefix` | IR 14 | Verified |  |
-| `serial_number` | IR 15-16 | Measured |  |
-| `outdoor_temp` | IR 20 | Measured |  |
+| `serial_number` | IR 15-16 | Verified |  |
+| `outdoor_temp` | IR 20 | Verified |  |
 | `outdoor_temp_filtered` | IR 21 | Measured |  |
 | `outdoor_temp_averaged` | IR 22 | Measured |  |
 | `modbus_mode` | HR 6 | Measured |  |
 | `location_name` | HR 10-25 | Verified |  |
 | `standby_enable` | HR 26 | Measured | off/on |
 | `vacation_enable` | HR 27 | Measured | off/on |
-| `system_warning` | DI 1 | Measured |  |
+| `system_warning` | DI 1 | Verified |  |
 | `system_error` | DI 2 | Measured |  |
-| `active_fault_code` | IR 10670 | Measured |  |
-| `dhw_state` | IR 6502 | Measured |  |
+| `active_fault_code` | IR 10670 | Verified |  |
+| `dhw_state` | IR 6502 | Verified |  |
 | `dhw_blocking_source` | IR 6503 | Measured |  |
 | `dhw_circulation_state` | IR 6504 | Measured |  |
-| `dhw_temp` | IR 6505 | Measured |  |
-| `dhw_source_inlet_temp` | IR 6506 | Measured |  |
-| `dhw_source_return_temp` | IR 6507 | Measured |  |
-| `dhw_cold_water_temp` | IR 6509 | Measured |  |
-| `dhw_cold_water_flow` | IR 6510 | Measured |  |
+| `dhw_temp` | IR 6505 | Verified |  |
+| `dhw_source_inlet_temp` | IR 6506 | Verified |  |
+| `dhw_source_return_temp` | IR 6507 | Verified |  |
+| `dhw_cold_water_temp` | IR 6509 | Verified |  |
+| `dhw_cold_water_flow` | IR 6510 | Verified |  |
 | `dhw_valve_position` | IR 6511 | Reported |  |
-| `dhw_boost_pump_state` | IR 6512 | Measured |  |
+| `dhw_boost_pump_state` | IR 6512 | Test |  |
 | `dhw_regulator_phase` | IR 6513 | Reported |  |
 | `dhw_mode` | HR 6517 | Measured | schedule, adaptive schedule, eco, comfort |
-| `dhw_access_level` | HR 6518 | Measured |  |
+| `dhw_access_level` | HR 6518 | Verified |  |
 | `dhw_block_request` | HR 6519 | Measured | off/on |
-| `dhw_temp_set` | HR 6521 | Measured |  |
-| `dhw_bypass_temp` | HR 6522 | Measured |  |
+| `dhw_temp_set` | HR 6521 | Verified |  |
+| `dhw_temp_min` | HR 6534 | Measured |  |
+| `dhw_temp_max` | HR 6535 | Measured |  |
+| `dhw_bypass_temp` | HR 6522 | Verified |  |
 | `dhw_circulation_pump_present` | HR 6523 | Measured |  |
 | `dhw_circulation_inlet_temp` | HR 6524 | Measured |  |
-| `dhw_exclude_from_vacation` | HR 6525 | Measured |  |
-| `dhw_exclude_from_standby` | HR 6526 | Measured |  |
-| `dhw_boost_pump_mode` | HR 6527 | Measured |  |
+| `dhw_exclude_from_vacation` | HR 6525 | Test |  |
+| `dhw_exclude_from_standby` | HR 6526 | Test |  |
+| `dhw_boost_pump_mode` | HR 6527 | Test |  |
 | `dhw_low_energy` | DI 6503 | Measured |  |
 | `dhw_temp_high` | DI 6504 | Measured |  |
 | `dhw_motor_failure` | DI 6505 | Measured |  |
@@ -271,49 +282,55 @@ TCP.
 | `dhw_flow_sensor_failure` | DI 6515 | Measured |  |
 | `dhw_source_inlet_frost_protection` | DI 6516 | Measured |  |
 | `dhw_motor_stuck` | DI 6517 | Measured |  |
-| `room_temp_set` | HR 7501 | Reported | 10-30 °C |
-| `room_temp_eco` | HR 7502 | Reported | 10-30 °C |
-| `room_temp_comfort` | HR 7503 | Reported | 10-30 °C |
-| `room_temp_extra_comfort` | HR 7504 | Reported | 10-30 °C |
-| `room_temp_target_active` | IR 7510 | Reported |  |
+| `room_temp_set` | HR 7501 | Verified | 10-30 °C |
+| `room_temp_eco` | HR 7502 | Verified | 10-30 °C |
+| `room_temp_comfort` | HR 7503 | Verified | 10-30 °C |
+| `room_temp_extra_comfort` | HR 7504 | Verified | 10-30 °C |
+| `room_temp_target_active` | IR 7510 | Verified |  |
 | `heating_active` | IR 7301 | Reported |  |
-| `heating_pressure` | IR 7310 | Reported |  |
-| `heating_supply_temp` | IR 7701 | Measured |  |
+| `heating_pressure` | IR 7310 | Verified |  |
+| `heating_supply_temp` | IR 7701 | Verified |  |
 | `heating_exchanger_primary_return_temp` | IR 7702 | Measured |  |
 | `heating_supply_temp_target` | IR 7703 | Reported |  |
+| `heating_blocking_source` | IR 7707 | Measured |  |
 | `heating_pump_demand` | IR 7704 | Test |  |
 | `heating_pump_state` | IR 7705 | Test |  |
+| `heating_pump_speed` | HR 7304 | Test |  |
 | `heating_valve_position` | IR 7706 | Reported |  |
-| `heat_curve_slope` | HR 7701 | Reported | 0.1-4.0 |
-| `heating_offset` | HR 7705 | Reported |  |
-| `heat_curve_supply_min` | HR 7706 | Reported | 20-55 °C |
-| `heat_curve_supply_max` | HR 7707 | Reported | 20-55 °C |
-| `heating_regulator_p_gain` | HR 7708 | Reported |  |
-| `heating_regulator_i_time` | HR 7709 | Reported |  |
+| `heating_stop_outdoor_temp` | HR 38 | Verified |  |
+| `heating_cutoff_excess` | HR 7710 | Measured |  |
+| `heating_cutoff_delay` | HR 7712 | Measured |  |
+| `heat_curve_type` | HR 7702 | Verified |  |
+| `heat_curve_slope` | HR 7701 | Verified | 0.1-4.0 |
+| `heating_offset` | HR 7705 | Verified |  |
+| `heat_curve_supply_min` | HR 7706 | Verified | 20-55 °C |
+| `heat_curve_supply_max` | HR 7707 | Verified | 20-55 °C |
+| `heating_regulator_p_gain` | HR 7708 | Verified |  |
+| `heating_regulator_i_time` | HR 7709 | Verified |  |
 | `return_limiter_mode` | HR 7713 | Test |  |
 | `return_limiter_min_temp` | HR 7714 | Test |  |
-| `return_limiter_max_temp` | HR 7716 | Reported | 30-85 °C |
-| `return_limiter_max_gain` | HR 7717 | Reported |  |
+| `return_limiter_max_temp` | HR 7716 | Verified | 30-85 °C |
+| `return_limiter_max_gain` | HR 7717 | Verified |  |
 | `return_limiter_priority` | HR 7718 | Reported | off/on |
 | `heating_inlet_sensor_failure` | DI 7701 | Measured |  |
 | `heating_exchanger_primary_return_sensor_failure` | DI 7702 | Measured |  |
-| `outdoor_sensor_failure` | DI 7703 | Measured |  |
+| `outdoor_sensor_failure` | DI 7703 | Verified |  |
 | `heating_motor_failure` | DI 7704 | Measured |  |
-| `heating_high_temp_cutoff` | DI 7705 | Measured |  |
+| `heating_high_temp_cutoff` | DI 7705 | Verified |  |
 | `heating_inlet_frost_protection` | DI 7706 | Measured |  |
-| `heating_pressure_critically_low` | DI 7308 | Measured |  |
+| `heating_pressure_critically_low` | DI 7308 | Verified |  |
 | `thermistor_t1_temp` | IR 12801 | Measured |  |
-| `thermistor_t2_temp` | IR 12802 | Measured |  |
-| `thermistor_t3_temp` | IR 12803 | Measured |  |
-| `thermistor_t4_temp` | IR 12804 | Measured |  |
-| `thermistor_t5_temp` | IR 12805 | Measured |  |
-| `thermistor_t6_temp` | IR 12806 | Measured |  |
+| `thermistor_t2_temp` | IR 12802 | Verified |  |
+| `thermistor_t3_temp` | IR 12803 | Verified |  |
+| `thermistor_t4_temp` | IR 12804 | Verified |  |
+| `thermistor_t5_temp` | IR 12805 | Verified |  |
+| `thermistor_t6_temp` | IR 12806 | Verified |  |
 | `thermistor_t7_temp` | IR 12807 | Measured |  |
 
 ## Faults the unit shows
 
 The display's codes (installer guide for the Calefa II V). Code 28 is on DI 7703 (measured),
-code 29 on DI 7705 (reported) and code 45 on DI 7308 (measured). The other alarm bits the library
+code 29 on DI 7705 (measured) and code 45 on DI 7308 (measured). The other alarm bits the library
 reads, DI 6503-6517 and 7701-7706, have their names from the Sentio manual and the report; which
 bit raises which code has not been seen on a unit yet.
 
@@ -352,12 +369,12 @@ The guide lists codes 1-9 and 21-30; red ones are errors, yellow ones warnings. 
 ## Not yet known
 
 - Which discrete inputs carry the display's other fault codes. Making a fault happen is not an
-  option; a scan while a fault shows, or Wavin, can tell. Code 29 on DI 7705 is reported, not yet
-  seen by us.
+  option; a scan while a fault shows, or Wavin, can tell.
 - What the discrete inputs 7304 and 7501-7512 mean: they are on, with no fault shown.
 - Holding 10001-10190 and input 10017-10728: mostly zero, possibly statistics or energy counters.
 - Whether the TCP port is fixed per unit.
-- Writes over TCP: the room setpoint (HR 7501) is tested; no other register the library writes is.
+- Writes over TCP: the room setpoint (HR 7501) and the maximum inlet temperature (HR 7707) are
+  tested; no other register the library writes is.
 - Which way round HR 6525 / 6526 are: the Sentio manual has them exclude hot water from vacation /
   standby, while the report names them vacation for hot water / allow standby. To settle it,
   change the setting on the display, read which way the register follows, and compare with what
@@ -367,5 +384,7 @@ The guide lists codes 1-9 and 21-30; red ones are errors, yellow ones warnings. 
 - Whether IR 10670 holds every code the display shows, warnings and errors alike: only 45 has been
   seen there.
 - What IR 10668, 10669 and 10673 mean.
-- What IR 7704 and 7705 hold: guessed to be the heating pump's demand and state. Capture's rule
+- What IR 7704, IR 7705 and HR 7304 hold: guessed to be the heating pump's demand, state and speed.
+  The display showed the pump off once while IR 7705 read 0; it has not been compared while the
+  pump runs, nor while the heating is merely off. Capture's rule
   `input_7705` records what the unit's registers did each time IR 7705 changes, at every level.
