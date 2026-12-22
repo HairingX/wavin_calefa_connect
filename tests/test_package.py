@@ -26,13 +26,14 @@ def test_every_link_in_its_description_works_where_the_description_is_shown() ->
 def test_what_it_passes_on_from_modbus_event_connect_is_that_packages_own() -> None:
     """What the package passes on is modbus_event_connect's own, not a copy that could drift."""
     import modbus_event_connect
+    import modbus_event_connect.capture
     import modbus_event_connect.modbus
     import modbus_event_connect.testing
 
     import wavin_calefa_connect.testing
 
     for package, sources in (
-        (wavin_calefa_connect, (modbus_event_connect, modbus_event_connect.modbus)),
+        (wavin_calefa_connect, (modbus_event_connect, modbus_event_connect.modbus, modbus_event_connect.capture)),
         (wavin_calefa_connect.testing, (modbus_event_connect.modbus, modbus_event_connect.testing)),
     ):
         for name in package.__all__:
@@ -40,6 +41,7 @@ def test_what_it_passes_on_from_modbus_event_connect_is_that_packages_own() -> N
             if source is not None:
                 assert getattr(package, name) is getattr(source, name), name
     assert "Client" in wavin_calefa_connect.__all__
+    assert {"Capture", "CaptureFormatError", "CaptureRule", "CaptureSettings"} <= set(wavin_calefa_connect.__all__)
     assert "SimulatedModbusDevice" in wavin_calefa_connect.testing.__all__
 
 
