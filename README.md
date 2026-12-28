@@ -65,7 +65,7 @@ client is created at the level it is to read:
 |---|---|
 | `VERIFIED` | only values seen to follow the unit: its display, a draw of water or a change of a setting |
 | `DOCUMENTED`, the default | also values named by Wavin's Sentio manual or a report, not yet checked against the unit |
-| `TEST` | also guesses, such as the heating pump's state, and registers the sources disagree on |
+| `TEST` | also guesses, such as the heating pump's speed, and registers the sources disagree on |
 
 [docs/calefa-modbus-reference.md](https://github.com/HairingX/wavin_calefa_connect/blob/main/docs/calefa-modbus-reference.md) gives the level of every
 register read, and what was seen.
@@ -92,13 +92,11 @@ The Calefa's rules, `CAPTURE_RULES`, each with a stable key:
 |---|---|
 | `fault_code` | the display shows a fault code: `active_fault_code` is not 0 |
 | each alarm and warning bit's key, such as `heating_pressure_critically_low` | the bit is on |
-| `heating_pump` | the heating pump's state, its demand or "heating active" changes |
-| `input_7705` | input register 7705 changes |
+| `heating_pump` | the heating pump starts or stops, or its demand or "heating active" changes |
+| `input_7705` | the heating pump starts or stops: input register 7705 changes |
 
-Input register 7705 is guessed to be the heating pump's state; its point `heating_pump_state`,
-like `heating_pump_demand`, is read only at the Test level, so `heating_pump` sees them only there,
-and `input_7705` reads the register itself at every level. The built-in rule `settings_changed`
-captures any change of a setting.
+`heating_pump_demand` is a guess, read only at the Test level, so `heating_pump` sees it only there.
+The built-in rule `settings_changed` captures any change of a setting.
 
 `wavin_calefa_connect.testing.simulated_unit()` gives a test a simulated Calefa II with the values
 one gave.

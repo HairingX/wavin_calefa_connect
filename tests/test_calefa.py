@@ -137,15 +137,25 @@ def test_each_level_reads_the_points_of_the_certainties_it_admits(level: Level, 
 
 @pytest.mark.parametrize(("certainty", "keys"), [
     (Certainty.VERIFIED, {PointKey.HEAT_CURVE_SUPPLY_MAX, PointKey.HEATING_OFFSET, PointKey.HEAT_CURVE_TYPE,
-                          PointKey.HEATING_HIGH_TEMP_CUTOFF}),
+                          PointKey.HEATING_HIGH_TEMP_CUTOFF, PointKey.HEATING_PUMP_RUNNING}),
     (Certainty.REPORTED, {PointKey.HEATING_BLOCKING_SOURCE, PointKey.HEATING_CUTOFF_EXCESS,
                           PointKey.HEATING_MOTOR_FAILURE}),
-    (Certainty.INFERRED, {PointKey.HEATING_PUMP_STATE, PointKey.HEATING_PUMP_DEMAND, PointKey.HEATING_PUMP_SPEED,
+    (Certainty.INFERRED, {PointKey.HEATING_PUMP_DEMAND, PointKey.HEATING_PUMP_SPEED,
                           PointKey.DHW_BOOST_PUMP_MODE}),
 ])
 def test_a_point_is_as_certain_as_what_was_seen_on_a_unit(certainty: Certainty, keys: set[Key[Any]]) -> None:
     """Followed the display; read there and named by the manual; guessed, or named two ways."""
     assert {point.key for point in POINTS if point.key in keys and point.certainty is certainty} == keys
+
+
+@pytest.mark.parametrize(("raw", "running"), [(0, False), (1, True), (255, None)])
+def test_the_pump_runs_at_1_and_stands_at_0(raw: int, running: bool | None) -> None:
+    """A display's PUM showed ON at 1, heating or merely pausing, and OFF at 0, stopped by the cut-off."""
+    unit = simulated_unit()
+    unit.input_registers[7705] = raw
+    client, _ = _connected(unit, level=Level.VERIFIED)
+    current = client.value(PointKey.HEATING_PUMP_RUNNING)
+    assert current is not None and current.value is running
 
 
 def test_every_point_is_at_an_address_the_newest_known_firmware_has() -> None:

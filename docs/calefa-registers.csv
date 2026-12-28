@@ -421,7 +421,7 @@ IR,7701,2990,Heating inlet temperature (T2),s16 x0.01 °C,Verified
 IR,7702,2590,Heating exchanger primary return (T1),s16 x0.01 °C,Measured
 IR,7703,3932,Heating inlet target (heat curve output),s16 x0.01 °C,Reported
 IR,7704,1,Heating pump demand,u16,Test
-IR,7705,0,Heating pump status,u16,Test
+IR,7705,0,Heating pump running (display PUM),u16 1/0,Verified
 IR,7706,0,"Heating valve opening, x0.01 %",s16 x0.01 %,Reported
 IR,7707,0,Heating blocking source (0 none; 9 high-temperature cut-off),u16,Measured
 IR,7708,0,,,
