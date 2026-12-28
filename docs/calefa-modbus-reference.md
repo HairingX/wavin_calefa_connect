@@ -149,7 +149,8 @@ This is not the layout of the Sentio manual's ITC or HCC blocks.
 | IR 7701 | Heating inlet temperature (T2) | 34.20-35.40 °C | Verified; Reported |
 | IR 7702 | Heating exchanger primary return (T1). The radiator / floor return has no sensor. | 26.60-28.50 °C | Measured; Reported |
 | IR 7703 | Heating inlet target (heat curve output) | 39.46 °C on 2.6; `32767` right after the update, while the outdoor temperature was missing | Reported |
-| IR 7704 / 7705 | Pump demand / state | 1 / 1; 255 / 0 while the high-temperature cut-off had stopped the heating, when the display showed the pump off; 0 / 0 while hot water ran for a long time | Test |
+| IR 7705 | Heating pump running (1/0) | 0 while the high-temperature cut-off had stopped the heating, 1 while heating and 1 while the heating merely paused, as the display's PUM showed OFF, ON and ON; 0 while hot water ran for a long time | Verified |
+| IR 7704 | Pump demand | 1; 255 while the high-temperature cut-off had stopped the heating; 0 while hot water ran for a long time | Test |
 | HR 7304 (also 7303, 10015) | Pump speed, %: they go to 0 and back in the same read as IR 7705 | 95 (100, 9500) | Test |
 | IR 7707 (also 7502, 7504, 7506) | What blocks the heating. The codes are those of the Sentio manual: 9 is its high-temperature cut-off, 4 its low energy | 0; 9 while the display said the high-temperature cut-off blocked; 4 while hot water ran for a long time | Measured: 0 and 9 are checked against the display, no other code |
 | IR 7706 | Heating valve opening, x 0.01 % | 9527 | Reported |
@@ -293,8 +294,8 @@ TCP.
 | `heating_exchanger_primary_return_temp` | IR 7702 | Measured |  |
 | `heating_supply_temp_target` | IR 7703 | Reported |  |
 | `heating_blocking_source` | IR 7707 | Measured |  |
+| `heating_pump_running` | IR 7705 | Verified |  |
 | `heating_pump_demand` | IR 7704 | Test |  |
-| `heating_pump_state` | IR 7705 | Test |  |
 | `heating_pump_speed` | HR 7304 | Test |  |
 | `heating_valve_position` | IR 7706 | Reported |  |
 | `heating_stop_outdoor_temp` | HR 38 | Verified |  |
@@ -384,7 +385,6 @@ The guide lists codes 1-9 and 21-30; red ones are errors, yellow ones warnings. 
 - Whether IR 10670 holds every code the display shows, warnings and errors alike: only 45 has been
   seen there.
 - What IR 10668, 10669 and 10673 mean.
-- What IR 7704, IR 7705 and HR 7304 hold: guessed to be the heating pump's demand, state and speed.
-  The display showed the pump off once while IR 7705 read 0; it has not been compared while the
-  pump runs, nor while the heating is merely off. Capture's rule
-  `input_7705` records what the unit's registers did each time IR 7705 changes, at every level.
+- What IR 7704 and HR 7304 hold: guessed to be the heating pump's demand and speed. They change with
+  IR 7705, the pump itself, but the display shows only whether the pump is on. Capture's rule
+  `input_7705` records what the unit's registers did each time the pump started or stopped.

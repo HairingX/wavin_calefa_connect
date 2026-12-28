@@ -18,7 +18,6 @@ from modbus_event_connect import (
     Limits,
     Point,
     PollRate,
-    RawAddress,
     Refresh,
     Retry,
     Scan,
@@ -321,7 +320,8 @@ class PointKey:
     HEATING_BLOCKING_SOURCE = Key("heating_blocking_source", int)
     """What keeps the heating from running, 0 for nothing; `BlockingSource` names those known."""
     HEATING_PUMP_DEMAND = Key("heating_pump_demand", int)
-    HEATING_PUMP_STATE = Key("heating_pump_state", int)
+    HEATING_PUMP_RUNNING = Key("heating_pump_running", bool)
+    """Whether the heating circuit's pump runs. It keeps running while the heating merely pauses."""
     HEATING_PUMP_SPEED = Key("heating_pump_speed", int)
     HEATING_VALVE_POSITION = Key("heating_valve_position", float)
     HEATING_STOP_OUTDOOR_TEMP = Key("heating_stop_outdoor_temp", float)
@@ -569,7 +569,7 @@ HEATING: list[Point[Any]] = [
     Point(PointKey.HEATING_BLOCKING_SOURCE, read=InputRegister(7707), data_type=DataType.UINT16,
           valid_raw=range(0, 0xFF), poll_rate=PollRate.FAST, on_change=Refresh(ALARM), certainty=_REPORTED),
     _number(PointKey.HEATING_PUMP_DEMAND, InputRegister(7704), poll_rate=PollRate.FAST, certainty=_INFERRED),
-    _number(PointKey.HEATING_PUMP_STATE, InputRegister(7705), poll_rate=PollRate.FAST, certainty=_INFERRED),
+    _flag(PointKey.HEATING_PUMP_RUNNING, InputRegister(7705), poll_rate=PollRate.FAST, certainty=_VERIFIED),
     _number(PointKey.HEATING_PUMP_SPEED, HoldingRegister(7304), poll_rate=PollRate.FAST, maximum=100,
             unit=Unit.PERCENT, certainty=_INFERRED),
     _hundredths(PointKey.HEATING_VALVE_POSITION, InputRegister(7706), poll_rate=PollRate.FAST, unit=Unit.PERCENT,
@@ -654,19 +654,16 @@ ALARM_RULE_NAMES: Mapping[Key[bool], str] = MappingProxyType({
 })
 """The name of the capture rule of each alarm and warning bit, which is the bit's key."""
 
-PUMP_STATUS = RawAddress("input", 7705)
-"""The register the heating pump's state is guessed to be in. Its point is a guess, read only at
-the Test level, so its rule reads the register itself, which every level can."""
-
 CAPTURE_RULES: Sequence[CaptureRule] = (
     CaptureRule("fault_code", "Fault code shown", NotEquals(PointKey.ACTIVE_FAULT_CODE, 0)),
     *(CaptureRule(str(key), name, Equals(key, True)) for key, name in ALARM_RULE_NAMES.items()),
     CaptureRule("heating_pump", "Heating pump or demand changed",
-                Changed(PointKey.HEATING_PUMP_STATE, PointKey.HEATING_PUMP_DEMAND, PointKey.HEATING_ACTIVE)),
-    CaptureRule("input_7705", "Input register 7705 changed", Changed(PUMP_STATUS)),
+                Changed(PointKey.HEATING_PUMP_RUNNING, PointKey.HEATING_PUMP_DEMAND, PointKey.HEATING_ACTIVE)),
+    CaptureRule("input_7705", "Heating pump started or stopped", Changed(PointKey.HEATING_PUMP_RUNNING)),
 )
 """When the unit is captured: a fault code shows, an alarm or warning bit comes on, the heating
-pump or what it is asked for changes, or the register guessed to be the pump's state changes.
+pump or what it is asked for changes, or the pump alone starts or stops, whose rule has the pump's
+register as its key.
 Provisional, as capture is."""
 
 

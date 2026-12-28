@@ -11,12 +11,10 @@ from wavin_calefa_connect import (
     ALARM_RULE_NAMES,
     CALEFA,
     CAPTURE_RULES,
-    PUMP_STATUS,
     Certainty,
     Client,
     Level,
     PointKey,
-    RawAddress,
     create_client_on,
 )
 from wavin_calefa_connect import CaptureSettings
@@ -75,16 +73,16 @@ def test_every_alarm_and_warning_bit_has_a_rule_of_its_own_key_while_it_is_on() 
 
 def test_a_change_of_the_heating_pump_or_its_demand_is_captured() -> None:
     [rule] = [rule for rule in CAPTURE_RULES if rule.key == "heating_pump"]
-    assert rule.condition == Changed(PointKey.HEATING_PUMP_STATE, PointKey.HEATING_PUMP_DEMAND,
+    assert rule.condition == Changed(PointKey.HEATING_PUMP_RUNNING, PointKey.HEATING_PUMP_DEMAND,
                                      PointKey.HEATING_ACTIVE)
     assert rule.name == "Heating pump or demand changed"
 
 
-def test_the_pump_status_register_is_read_raw_as_its_point_is_a_guess() -> None:
+def test_the_pump_starting_or_stopping_is_captured_by_itself() -> None:
     [rule] = [rule for rule in CAPTURE_RULES if rule.key == "input_7705"]
-    assert rule.condition == Changed(PUMP_STATUS) and PUMP_STATUS == RawAddress("input", 7705)
+    assert rule.condition == Changed(PointKey.HEATING_PUMP_RUNNING)
     [point] = [point for point in POINTS if point.read == InputRegister(7705)]
-    assert point.key == PointKey.HEATING_PUMP_STATE and point.certainty is Certainty.INFERRED
+    assert point.key == PointKey.HEATING_PUMP_RUNNING and point.certainty is Certainty.VERIFIED
 
 
 # ============================================================================== capturing
@@ -190,12 +188,12 @@ async def test_a_warning_bit_that_comes_on_is_captured() -> None:
     assert capture["end"] is not None
 
 
-@pytest.mark.parametrize("level", [Level.DOCUMENTED, Level.TEST])
-async def test_a_change_of_the_pump_status_register_is_captured_at_every_level(level: Level) -> None:
+@pytest.mark.parametrize("level", list(Level))
+async def test_the_pump_starting_is_captured_at_every_level(level: Level) -> None:
     unit = _quiet_unit()
     client, clock = await _capturing(unit, level)
     unit.input_registers[7705] = 1
     await _after(client, clock, 10)
     [capture] = _captures(client, "input_7705")
-    assert capture["changed"] == [{"key": "input 7705", "old": 0, "new": 1}]
-    assert bool(_captures(client, "heating_pump")) is (level is Level.TEST)
+    assert capture["changed"] == [{"key": "heating_pump_running", "old": False, "new": True}]
+    assert len(_captures(client, "heating_pump")) == 1
